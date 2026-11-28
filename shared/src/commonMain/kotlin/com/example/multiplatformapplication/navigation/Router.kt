@@ -1,18 +1,24 @@
 package com.example.multiplatformapplication.navigation
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
+import com.example.multiplatformapplication.auth.AuthController
 import com.example.multiplatformapplication.data.mockRequests
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.state.LocalListings
+import com.example.multiplatformapplication.ui.components.AccountMenu
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
 import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
@@ -71,51 +77,62 @@ val LocalNavigator =
         error("No Navigator found! Wrap your UI with CompositionLocalProvider.")
     }
 
+val LocalAuth =
+    compositionLocalOf<AuthController> {
+        error("No AuthController found! Wrap your UI with CompositionLocalProvider.")
+    }
+
 @Composable
 fun Router() {
-    val backStack = rememberNavBackStack(backStackConfig, LoginScreenKey)
+    val auth = LocalAuth.current
+    val start = if (auth.session == null) LoginScreenKey else HomeScreenKey
+    val backStack = rememberNavBackStack(backStackConfig, start)
     val navigator = remember(backStack) { Navigator(backStack) }
     val listings = LocalListings.current
     val createdRequests = remember { mutableStateListOf<Request>() }
     val sampleRequests = remember { mockRequests(Clock.System.now().toEpochMilliseconds()) }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
-        NavDisplay(
-            backStack = backStack,
-            onBack = { navigator.pop() },
-            entryProvider =
-                entryProvider {
-                    entry<LoginScreenKey> { LoginScreen() }
-                    entry<HomeScreenKey> { Shell(HomeScreenKey, navigator) { PlaceholderScreen("Home") } }
-                    entry<MarketplaceScreenKey> {
-                        Shell(MarketplaceScreenKey, navigator) { MarketplaceScreen() }
-                    }
-                    entry<RequestsScreenKey> {
-                        Shell(RequestsScreenKey, navigator) {
-                            RequestsScreen(
-                                requests = createdRequests + sampleRequests,
-                                onPostRequest = { navigator.navigate(CreateRequestScreenKey) },
-                            )
+        Column(Modifier.fillMaxSize()) {
+            if (auth.session != null) AccountMenu()
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                onBack = { navigator.pop() },
+                entryProvider =
+                    entryProvider {
+                        entry<LoginScreenKey> { LoginScreen() }
+                        entry<HomeScreenKey> { Shell(HomeScreenKey, navigator) { PlaceholderScreen("Home") } }
+                        entry<MarketplaceScreenKey> {
+                            Shell(MarketplaceScreenKey, navigator) { MarketplaceScreen() }
                         }
-                    }
-                    entry<CreateRequestScreenKey> {
-                        CreateRequestScreen(onSubmit = { request ->
-                            createdRequests.add(request)
-                            navigator.pop()
-                        })
-                    }
-                    entry<CreateAccountScreenKey> {
-                        CreateAccountScreen()
-                    }
-                    entry<ProfileScreenKey> { Shell(ProfileScreenKey, navigator) { PlaceholderScreen("Profile") } }
-                    entry<CreateScreenKey> {
-                        CreateSellItemForm(onCreated = {
-                            navigator.popUntil(HomeScreenKey)
-                            navigator.navigate(MarketplaceScreenKey)
-                        })
-                    }
-                },
-        )
+                        entry<RequestsScreenKey> {
+                            Shell(RequestsScreenKey, navigator) {
+                                RequestsScreen(
+                                    requests = createdRequests + sampleRequests,
+                                    onPostRequest = { navigator.navigate(CreateRequestScreenKey) },
+                                )
+                            }
+                        }
+                        entry<CreateRequestScreenKey> {
+                            CreateRequestScreen(onSubmit = { request ->
+                                createdRequests.add(request)
+                                navigator.pop()
+                            })
+                        }
+                        entry<CreateAccountScreenKey> {
+                            CreateAccountScreen()
+                        }
+                        entry<ProfileScreenKey> { Shell(ProfileScreenKey, navigator) { PlaceholderScreen("Profile") } }
+                        entry<CreateScreenKey> {
+                            CreateSellItemForm(onCreated = {
+                                navigator.popUntil(HomeScreenKey)
+                                navigator.navigate(MarketplaceScreenKey)
+                            })
+                        }
+                    },
+            )
+        }
     }
 }
 
