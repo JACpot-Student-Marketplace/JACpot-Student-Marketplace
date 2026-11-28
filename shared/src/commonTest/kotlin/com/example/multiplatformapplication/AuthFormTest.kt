@@ -1,5 +1,6 @@
 package com.example.multiplatformapplication
 
+import com.example.multiplatformapplication.ui.screens.validateChangePassword
 import com.example.multiplatformapplication.ui.screens.validateCreateAccount
 import com.example.multiplatformapplication.ui.screens.validateLogin
 import kotlin.test.Test
@@ -113,5 +114,30 @@ class AuthFormTest {
         assertEquals("Use a lowercase @johnabbottcollege.net email.", outsideEmail.email)
         assertNull(outsideEmail.password)
         assertTrue(outsideEmail.any)
+    }
+
+    @Test
+    fun validPasswordChangeHasNoErrors() {
+        val errors = validateChangePassword("Luca123", "new-secret")
+
+        assertFalse(errors.any)
+        assertNull(errors.currentPassword)
+        assertNull(errors.newPassword)
+    }
+
+    @Test
+    fun changePasswordRequiresBothFields() {
+        val blank = validateChangePassword(" ", " ")
+        assertEquals("Current password is required.", blank.currentPassword)
+        assertEquals("Password is required.", blank.newPassword)
+        assertTrue(blank.any)
+
+        val missingNew = validateChangePassword("Luca123", "")
+        assertNull(missingNew.currentPassword)
+        assertEquals("Password is required.", missingNew.newPassword)
+
+        val missingCurrent = validateChangePassword("", "new-secret")
+        assertEquals("Current password is required.", missingCurrent.currentPassword)
+        assertNull(missingCurrent.newPassword)
     }
 }

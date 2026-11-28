@@ -10,9 +10,10 @@ plugins {
 // The Ktor API listens on 8080, so the browser dev server uses another port.
 private fun org.jetbrains.kotlin.gradle.targets.js.dsl.KotlinJsBrowserDsl.avoidApiPort() {
     commonWebpackConfig {
-        devServer = (devServer ?: KotlinWebpackConfig.DevServer()).apply {
-            port = 8081
-        }
+        devServer =
+            (devServer ?: KotlinWebpackConfig.DevServer()).apply {
+                port = 8081
+            }
     }
 }
 
