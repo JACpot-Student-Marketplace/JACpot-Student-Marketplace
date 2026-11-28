@@ -3,6 +3,9 @@ package com.example.multiplatformapplication.server
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
 import java.util.UUID
 
@@ -38,6 +41,68 @@ class InMemoryStudentStore : StudentStore {
         synchronized(lock) { listings += created }
         return created
     }
+
+    private val requestRows = mutableListOf<Request>()
+
+    override suspend fun requests(): List<Request> = synchronized(lock) { requestRows.toList() }
+
+    override suspend fun request(id: String): Request? = synchronized(lock) { requestRows.find { it.id == id } }
+
+    override suspend fun createRequest(
+        ownerId: String,
+        request: NewRequest,
+        expiresAt: Long,
+    ): Request {
+        val now = System.currentTimeMillis()
+        val created =
+            Request(
+                id = UUID.randomUUID().toString(),
+                ownerId = ownerId,
+                title = request.title,
+                description = request.description,
+                courseCode = request.courseCode,
+                maxBudgetCents = request.maxBudgetCents,
+                neededBy = request.neededBy,
+                expiresAt = expiresAt,
+                createdAt = now,
+                updatedAt = now,
+            )
+        synchronized(lock) { requestRows += created }
+        return created
+    }
+
+    override suspend fun updateRequest(
+        id: String,
+        request: NewRequest,
+    ): Request? =
+        change(id) {
+            it.copy(
+                title = request.title,
+                description = request.description,
+                courseCode = request.courseCode,
+                maxBudgetCents = request.maxBudgetCents,
+                neededBy = request.neededBy,
+            )
+        }
+
+    override suspend fun setRequestStatus(
+        id: String,
+        status: RequestStatus,
+    ): Request? = change(id) { it.copy(status = status) }
+
+    override suspend fun deleteRequest(id: String) {
+        synchronized(lock) { requestRows.removeAll { it.id == id } }
+    }
+
+    private fun change(
+        id: String,
+        edit: (Request) -> Request,
+    ): Request? =
+        synchronized(lock) {
+            val index = requestRows.indexOfFirst { it.id == id }
+            if (index < 0) return null
+            edit(requestRows[index]).also { requestRows[index] = it }
+        }
 
     override suspend fun findByEmail(email: String): StoredStudent? = synchronized(lock) { students.find { it.user.email == email } }
 

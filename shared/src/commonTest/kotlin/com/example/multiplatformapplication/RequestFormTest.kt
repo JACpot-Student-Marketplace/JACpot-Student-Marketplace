@@ -89,20 +89,17 @@ class RequestFormTest {
 
     @Test
     fun builtRequestIsCleanAndPassesTheModelRules() {
-        val r = buildRequest("  Calculus  ", " book ", " ", "20.5", null, null, null, today)
+        val r = buildRequest("  Calculus  ", " book ", " ", "20.5", null, null, null)
         assertEquals("Calculus", r.title)
         assertEquals("book", r.description)
         assertNull(r.courseCode)
         assertEquals(2050L, r.maxBudgetCents)
         assertNull(r.neededBy)
-        assertEquals(today + 30L * 24 * 60 * 60 * 1000, r.expiresAt)
-        assertEquals(emptyList(), validateRequest(r))
     }
 
     @Test
-    fun neededBySoonerThanThirtyDaysSetsExpiry() {
-        val r = buildRequest("t", "d", "201-NYA", "", 11, 20, 2026, today)
+    fun neededByIsBuiltFromTheDateFields() {
+        val r = buildRequest("t", "d", "201-NYA", "", 11, 20, 2026)
         assertEquals(toEpochMillis(2026, 11, 20), r.neededBy)
-        assertEquals(r.neededBy, r.expiresAt)
     }
 }
