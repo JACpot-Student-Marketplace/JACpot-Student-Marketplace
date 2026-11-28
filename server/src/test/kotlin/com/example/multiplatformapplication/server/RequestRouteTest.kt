@@ -1,6 +1,7 @@
 package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.AuthResponse
+import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import io.ktor.client.request.delete
@@ -112,4 +113,32 @@ private suspend fun ApplicationTestBuilder.send(
         HttpMethodCall.Put -> client.put(path, config)
         HttpMethodCall.Delete -> client.delete(path, config)
     }
+}
+
+class RequestExpiryTest {
+    private val day = 24L * 60 * 60 * 1000
+
+    private fun new(neededBy: Long? = null) = NewRequest(title = "t", description = "d", neededBy = neededBy)
+
+    @Test
+    fun expiryIsNeededByOrThirtyDaysWhicheverIsSooner() {
+        assertEquals(30 * day, expiryFor(new(), 0))
+        assertEquals(10 * day, expiryFor(new(neededBy = 10 * day), 0))
+        assertEquals(30 * day, expiryFor(new(neededBy = 90 * day), 0))
+    }
+
+    @Test
+    fun jobExpiresOnlyActiveRequestsPastTheirExpiry() =
+        kotlinx.coroutines.runBlocking {
+            val store = InMemoryStudentStore()
+            val old = store.createRequest("u", new(), expiresAt = 100)
+            val fresh = store.createRequest("u", new(), expiresAt = 500)
+            val closed = store.createRequest("u", new(), expiresAt = 100)
+            store.setRequestStatus(closed.id, RequestStatus.CLOSED)
+
+            assertEquals(1, store.expireRequests(nowMillis = 200))
+            assertEquals(RequestStatus.EXPIRED, store.request(old.id)!!.status)
+            assertEquals(RequestStatus.ACTIVE, store.request(fresh.id)!!.status)
+            assertEquals(RequestStatus.CLOSED, store.request(closed.id)!!.status)
+        }
 }

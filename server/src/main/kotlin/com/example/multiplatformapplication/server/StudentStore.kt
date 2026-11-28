@@ -39,7 +39,11 @@ interface StudentStore {
     suspend fun updateRequest(
         id: String,
         request: NewRequest,
+        expiresAt: Long,
     ): Request?
+
+    /** Marks active requests whose expiry has passed as expired; returns how many changed. */
+    suspend fun expireRequests(nowMillis: Long): Int
 
     suspend fun setRequestStatus(
         id: String,
