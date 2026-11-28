@@ -59,7 +59,10 @@ class RequestRouteTest {
     fun rejectsBlankTitleUnknownIdAndAnonymous() =
         requestTest {
             val ada = signUp("ada")
-            assertEquals(HttpStatusCode.BadRequest, send(HttpMethodCall.Post, "/requests", ada, """{"title":" ","description":"d"}""").status)
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                send(HttpMethodCall.Post, "/requests", ada, """{"title":" ","description":"d"}""").status,
+            )
             assertEquals(HttpStatusCode.NotFound, send(HttpMethodCall.Delete, "/requests/nope", ada).status)
             assertEquals(HttpStatusCode.Unauthorized, client.get("/requests").status)
         }
