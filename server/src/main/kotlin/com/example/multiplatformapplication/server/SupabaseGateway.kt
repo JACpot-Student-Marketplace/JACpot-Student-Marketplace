@@ -241,6 +241,7 @@ class SupabaseGateway(
     override suspend fun updateRequest(
         id: String,
         request: NewRequest,
+        expiresAt: Long,
     ): Request? =
         patchRequest(
             id,
@@ -251,6 +252,7 @@ class SupabaseGateway(
                 put("course_code", request.courseCode)
                 put("max_budget_cents", request.maxBudgetCents)
                 put("needed_by", request.neededBy?.let { Instant.ofEpochMilli(it).toString() })
+                put("expires_at", Instant.ofEpochMilli(expiresAt).toString())
             },
         )
 
@@ -258,6 +260,24 @@ class SupabaseGateway(
         id: String,
         status: RequestStatus,
     ): Request? = patchRequest(id, buildJsonObject { put("status", status.name) })
+
+    override suspend fun expireRequests(nowMillis: Long): Int {
+        val response =
+            http.patch("$rest/requests") {
+                parameter("status", "eq.ACTIVE")
+                parameter("expires_at", "lte.${Instant.ofEpochMilli(nowMillis)}")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    buildJsonObject {
+                        put("status", RequestStatus.EXPIRED.name)
+                        put("updated_at", Instant.ofEpochMilli(nowMillis).toString())
+                    },
+                )
+            }
+        if (!response.status.isSuccess()) error("Could not expire requests (${response.status.value})")
+        return response.body<List<RequestRow>>().size
+    }
 
     override suspend fun deleteRequest(id: String) {
         val response = http.delete("$rest/requests") { parameter("id", "eq.$id") }

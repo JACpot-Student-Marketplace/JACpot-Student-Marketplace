@@ -21,6 +21,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 fun main() {
@@ -28,6 +29,7 @@ fun main() {
     val store = SupabaseGateway(env.supabaseUrl, env.supabaseSecret)
     embeddedServer(Netty, port = 8080, host = "0.0.0.0") {
         module(store)
+        launch { runExpiryJob(store) }
     }.start(wait = true)
 }
 

@@ -74,6 +74,7 @@ class InMemoryStudentStore : StudentStore {
     override suspend fun updateRequest(
         id: String,
         request: NewRequest,
+        expiresAt: Long,
     ): Request? =
         change(id) {
             it.copy(
@@ -82,7 +83,22 @@ class InMemoryStudentStore : StudentStore {
                 courseCode = request.courseCode,
                 maxBudgetCents = request.maxBudgetCents,
                 neededBy = request.neededBy,
+                expiresAt = expiresAt,
             )
+        }
+
+    override suspend fun expireRequests(nowMillis: Long): Int =
+        synchronized(lock) {
+            var changed = 0
+            requestRows.replaceAll {
+                if (it.status == RequestStatus.ACTIVE && it.expiresAt <= nowMillis) {
+                    changed++
+                    it.copy(status = RequestStatus.EXPIRED)
+                } else {
+                    it
+                }
+            }
+            changed
         }
 
     override suspend fun setRequestStatus(

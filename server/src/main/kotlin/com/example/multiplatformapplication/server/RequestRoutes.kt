@@ -18,6 +18,12 @@ import io.ktor.server.routing.put
 
 private const val REQUEST_TTL_MILLIS: Long = 30L * 24 * 60 * 60 * 1000
 
+/** Expires at the needed-by date, or 30 days after posting when that is later or unset. */
+internal fun expiryFor(
+    request: NewRequest,
+    postedAt: Long,
+): Long = minOf(request.neededBy ?: Long.MAX_VALUE, postedAt + REQUEST_TTL_MILLIS)
+
 /** Browse is open to every signed-in student; every change is owner-only. */
 fun Route.requestRoutes(
     store: StudentStore,
@@ -30,16 +36,14 @@ fun Route.requestRoutes(
         val body = call.receive<NewRequest>().trimmed()
         requestError(body)?.let { return@post call.respond(HttpStatusCode.BadRequest, ApiError(it)) }
         val now = clock()
-        // Expires at the needed-by date, or after 30 days when that is later or unset.
-        val expiresAt = minOf(body.neededBy ?: Long.MAX_VALUE, now + REQUEST_TTL_MILLIS)
-        call.respond(HttpStatusCode.Created, store.createRequest(student.userId, body, expiresAt))
+        call.respond(HttpStatusCode.Created, store.createRequest(student.userId, body, expiryFor(body, now)))
     }
 
     put("/requests/{id}") {
         val existing = ownedRequest(store) ?: return@put
         val body = call.receive<NewRequest>().trimmed()
         requestError(body)?.let { return@put call.respond(HttpStatusCode.BadRequest, ApiError(it)) }
-        respondUpdated(store.updateRequest(existing.id, body))
+        respondUpdated(store.updateRequest(existing.id, body, expiryFor(body, existing.createdAt)))
     }
 
     put("/requests/{id}/status") {
