@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.kotlinx.serialization.json)
+    runtimeOnly("org.slf4j:slf4j-simple:2.0.16") // prints server errors to the terminal
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.testJunit)

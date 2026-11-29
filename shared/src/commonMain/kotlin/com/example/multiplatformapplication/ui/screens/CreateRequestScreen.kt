@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.ui.components.ButtonStyle
@@ -34,15 +35,21 @@ private val monthNames =
 private const val NONE = "—"
 
 @Composable
-fun CreateRequestScreen(onSubmit: (Request) -> Unit) {
+fun CreateRequestScreen(
+    onSubmit: (NewRequest) -> Unit,
+    error: String? = null,
+    /** Set to edit an existing request: the form starts filled with its values. */
+    editing: Request? = null,
+) {
     val navigator = LocalNavigator.current
-    var title by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var courseCode by rememberSaveable { mutableStateOf("") }
-    var budget by rememberSaveable { mutableStateOf("") }
-    var month by rememberSaveable { mutableStateOf<Int?>(null) }
-    var day by rememberSaveable { mutableStateOf<Int?>(null) }
-    var year by rememberSaveable { mutableStateOf<Int?>(null) }
+    val neededBy = editing?.neededBy?.let { civilDate(it) }
+    var title by rememberSaveable { mutableStateOf(editing?.title ?: "") }
+    var description by rememberSaveable { mutableStateOf(editing?.description ?: "") }
+    var courseCode by rememberSaveable { mutableStateOf(editing?.courseCode ?: "") }
+    var budget by rememberSaveable { mutableStateOf(editing?.maxBudgetCents?.let { formatBudgetInput(it) } ?: "") }
+    var month by rememberSaveable { mutableStateOf(neededBy?.second) }
+    var day by rememberSaveable { mutableStateOf(neededBy?.third) }
+    var year by rememberSaveable { mutableStateOf(neededBy?.first) }
     var submitted by rememberSaveable { mutableStateOf(false) }
 
     // Re-checked on every change once Post was pressed, so errors vanish as soon as the input is fixed.
@@ -58,7 +65,7 @@ fun CreateRequestScreen(onSubmit: (Request) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         JACpotButton("Back", onClick = { navigator.pop() }, style = ButtonStyle.Outlined)
-        Text("Post a request", style = MaterialTheme.typography.headlineMedium)
+        Text(if (editing == null) "Post a request" else "Edit request", style = MaterialTheme.typography.headlineMedium)
         Text(
             "Tell students what you need. Add a course code, a maximum budget, or both.",
             style = MaterialTheme.typography.bodyMedium,
@@ -114,15 +121,13 @@ fun CreateRequestScreen(onSubmit: (Request) -> Unit) {
             )
         }
         errors.neededBy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 
         JACpotButton(
-            "Post request",
+            if (editing == null) "Post request" else "Save changes",
             onClick = {
                 submitted = true
-                if (!check().any) {
-                    val now = Clock.System.now().toEpochMilliseconds()
-                    onSubmit(buildRequest(title, description, courseCode, budget, month, day, year, now))
-                }
+                if (!check().any) onSubmit(buildRequest(title, description, courseCode, budget, month, day, year))
             },
             modifier = Modifier.fillMaxWidth(),
         )

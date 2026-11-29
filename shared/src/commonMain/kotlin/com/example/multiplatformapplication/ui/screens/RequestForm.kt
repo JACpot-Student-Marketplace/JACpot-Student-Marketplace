@@ -1,7 +1,6 @@
 package com.example.multiplatformapplication.ui.screens
 
-import com.example.multiplatformapplication.model.Request
-import com.example.multiplatformapplication.model.requestExpiresAt
+import com.example.multiplatformapplication.model.NewRequest
 
 private val budgetFormat = Regex("""\d{1,9}(\.\d{1,2})?""")
 
@@ -57,7 +56,10 @@ internal fun validateRequestForm(
     )
 }
 
-/** Turns checked form input into a [Request]. Call only after [validateRequestForm] found no errors. */
+/** Inverse of [parseBudgetCents] for pre-filling the edit form: 2050 -> "20.50". */
+internal fun formatBudgetInput(cents: Long): String = "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
+
+/** Turns checked form input into a [NewRequest]. Call only after [validateRequestForm] found no errors. */
 internal fun buildRequest(
     title: String,
     description: String,
@@ -66,19 +68,13 @@ internal fun buildRequest(
     month: Int?,
     day: Int?,
     year: Int?,
-    nowMillis: Long,
-): Request {
+): NewRequest {
     val neededBy = if (month != null && day != null && year != null) toEpochMillis(year, month, day) else null
-    return Request(
-        id = "req-$nowMillis",
-        ownerId = "me", // shortcut: no signed-in student yet, wire to the real user id with auth
+    return NewRequest(
         title = title.trim(),
         description = description.trim(),
         courseCode = courseCode.trim().ifBlank { null },
         maxBudgetCents = parseBudgetCents(budgetText),
         neededBy = neededBy,
-        expiresAt = requestExpiresAt(nowMillis, neededBy),
-        createdAt = nowMillis,
-        updatedAt = nowMillis,
     )
 }

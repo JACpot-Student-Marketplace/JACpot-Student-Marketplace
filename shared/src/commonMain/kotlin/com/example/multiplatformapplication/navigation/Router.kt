@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
@@ -15,9 +15,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
-import com.example.multiplatformapplication.data.mockRequests
-import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.state.LocalListings
+import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.AccountMenu
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
@@ -29,7 +28,6 @@ import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
-import kotlin.time.Clock
 
 @Serializable
 data object LoginScreenKey : NavKey
@@ -53,6 +51,11 @@ data object CreateScreenKey : NavKey
 data object CreateRequestScreenKey : NavKey
 
 @Serializable
+data class EditRequestScreenKey(
+    val id: String,
+) : NavKey
+
+@Serializable
 data object CreateAccountScreenKey : NavKey
 
 val backStackConfig =
@@ -67,6 +70,7 @@ val backStackConfig =
                     subclass(ProfileScreenKey::class, ProfileScreenKey.serializer())
                     subclass(CreateScreenKey::class, CreateScreenKey.serializer())
                     subclass(CreateRequestScreenKey::class, CreateRequestScreenKey.serializer())
+                    subclass(EditRequestScreenKey::class, EditRequestScreenKey.serializer())
                     subclass(CreateAccountScreenKey::class, CreateAccountScreenKey.serializer())
                 }
             }
@@ -89,8 +93,7 @@ fun Router() {
     val backStack = rememberNavBackStack(backStackConfig, start)
     val navigator = remember(backStack) { Navigator(backStack) }
     val listings = LocalListings.current
-    val createdRequests = remember { mutableStateListOf<Request>() }
-    val sampleRequests = remember { mockRequests(Clock.System.now().toEpochMilliseconds()) }
+    val requests = LocalRequests.current
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
@@ -108,17 +111,37 @@ fun Router() {
                         }
                         entry<RequestsScreenKey> {
                             Shell(RequestsScreenKey, navigator) {
+                                LaunchedEffect(Unit) { requests.refresh() }
                                 RequestsScreen(
-                                    requests = createdRequests + sampleRequests,
+                                    requests = requests.requests,
+                                    currentUserId = auth.session?.user?.id,
+                                    error = requests.error,
                                     onPostRequest = { navigator.navigate(CreateRequestScreenKey) },
+                                    onEdit = { navigator.navigate(EditRequestScreenKey(it.id)) },
+                                    onClose = { requests.close(it.id) },
+                                    onMarkFulfilled = { requests.markFulfilled(it.id) },
+                                    onDelete = { requests.delete(it.id) },
                                 )
                             }
                         }
                         entry<CreateRequestScreenKey> {
-                            CreateRequestScreen(onSubmit = { request ->
-                                createdRequests.add(request)
-                                navigator.pop()
-                            })
+                            CreateRequestScreen(
+                                onSubmit = { requests.create(it) { navigator.pop() } },
+                                error = requests.error,
+                            )
+                        }
+                        entry<EditRequestScreenKey> { key ->
+                            val request = requests.requests.firstOrNull { it.id == key.id }
+                            // The list is refetched when the feed opens; if it is gone (deleted elsewhere) go back.
+                            if (request == null) {
+                                LaunchedEffect(Unit) { navigator.pop() }
+                            } else {
+                                CreateRequestScreen(
+                                    onSubmit = { requests.update(key.id, it) { navigator.pop() } },
+                                    error = requests.error,
+                                    editing = request,
+                                )
+                            }
                         }
                         entry<CreateAccountScreenKey> {
                             CreateAccountScreen()

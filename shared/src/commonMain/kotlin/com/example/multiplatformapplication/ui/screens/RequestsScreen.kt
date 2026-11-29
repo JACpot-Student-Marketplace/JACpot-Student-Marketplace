@@ -36,7 +36,13 @@ import kotlin.time.Clock
 @Composable
 fun RequestsScreen(
     requests: List<Request>,
+    currentUserId: String?,
+    error: String?,
     onPostRequest: () -> Unit,
+    onEdit: (Request) -> Unit,
+    onClose: (Request) -> Unit,
+    onMarkFulfilled: (Request) -> Unit,
+    onDelete: (Request) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -55,6 +61,11 @@ fun RequestsScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (error != null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,6 +116,20 @@ fun RequestsScreen(
     }
 
     requests.firstOrNull { it.id == openRequestId }?.let { request ->
-        RequestDetailsDialog(request = request, now = now, onDismiss = { openRequestId = null })
+        // Owner actions leave the dialog: edit navigates away, the rest change or remove the request.
+        fun done(action: (Request) -> Unit) {
+            openRequestId = null
+            action(request)
+        }
+        RequestDetailsDialog(
+            request = request,
+            now = now,
+            onDismiss = { openRequestId = null },
+            isOwner = request.ownerId == currentUserId,
+            onEdit = { done(onEdit) },
+            onClose = { done(onClose) },
+            onMarkFulfilled = { done(onMarkFulfilled) },
+            onDelete = { done(onDelete) },
+        )
     }
 }

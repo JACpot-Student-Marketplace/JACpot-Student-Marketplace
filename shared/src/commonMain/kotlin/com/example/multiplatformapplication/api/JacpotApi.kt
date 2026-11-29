@@ -6,7 +6,11 @@ import com.example.multiplatformapplication.model.ChangePasswordRequest
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.LoginRequest
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.RegisterRequest
+import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.RequestStatus
+import com.example.multiplatformapplication.model.RequestStatusUpdate
 import com.example.multiplatformapplication.model.User
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -16,6 +20,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
@@ -44,6 +49,39 @@ class JacpotApi(
                 contentType(ContentType.Application.Json)
                 setBody(listing)
             }.bodyOrThrow()
+
+    suspend fun requests(): List<Request> = http.get("/requests").bodyOrThrow()
+
+    suspend fun createRequest(request: NewRequest): Request =
+        http
+            .post("/requests") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    suspend fun updateRequest(
+        id: String,
+        request: NewRequest,
+    ): Request =
+        http
+            .put("/requests/$id") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    suspend fun setRequestStatus(
+        id: String,
+        status: RequestStatus,
+    ): Request =
+        http
+            .put("/requests/$id/status") {
+                contentType(ContentType.Application.Json)
+                setBody(RequestStatusUpdate(status))
+            }.bodyOrThrow()
+
+    suspend fun deleteRequest(id: String) {
+        http.delete("/requests/$id").requireSuccess()
+    }
 
     suspend fun register(request: RegisterRequest): User =
         http
