@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
@@ -15,10 +17,16 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
+import com.example.multiplatformapplication.data.mockChatMessages
+import com.example.multiplatformapplication.data.mockConversations
 import com.example.multiplatformapplication.data.mockRequests
+import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.validateMessage
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.ui.components.AccountMenu
+import com.example.multiplatformapplication.ui.screens.ChatScreen
+import com.example.multiplatformapplication.ui.screens.ChatThreadScreen
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
 import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
@@ -44,6 +52,14 @@ data object MarketplaceScreenKey : NavKey
 data object RequestsScreenKey : NavKey
 
 @Serializable
+data object ChatScreenKey : NavKey
+
+@Serializable
+data class ChatThreadScreenKey(
+    val conversationId: String,
+) : NavKey
+
+@Serializable
 data object ProfileScreenKey : NavKey
 
 @Serializable
@@ -64,6 +80,8 @@ val backStackConfig =
                     subclass(HomeScreenKey::class, HomeScreenKey.serializer())
                     subclass(MarketplaceScreenKey::class, MarketplaceScreenKey.serializer())
                     subclass(RequestsScreenKey::class, RequestsScreenKey.serializer())
+                    subclass(ChatScreenKey::class, ChatScreenKey.serializer())
+                    subclass(ChatThreadScreenKey::class, ChatThreadScreenKey.serializer())
                     subclass(ProfileScreenKey::class, ProfileScreenKey.serializer())
                     subclass(CreateScreenKey::class, CreateScreenKey.serializer())
                     subclass(CreateRequestScreenKey::class, CreateRequestScreenKey.serializer())
@@ -91,6 +109,32 @@ fun Router() {
     val listings = LocalListings.current
     val createdRequests = remember { mutableStateListOf<Request>() }
     val sampleRequests = remember { mockRequests(Clock.System.now().toEpochMilliseconds()) }
+    val sampleNow = remember { Clock.System.now().toEpochMilliseconds() }
+    val sampleConversations = remember { mockConversations(sampleNow) }
+    val chatMessages =
+        remember {
+            mutableStateMapOf<String, List<Message>>().apply {
+                mockChatMessages(sampleNow).groupBy { it.conversationId }.forEach { (id, thread) ->
+                    put(id, thread)
+                }
+            }
+        }
+    val nextSentNumber = remember { mutableIntStateOf(1) }
+    val viewerId = listings.currentUserId
+    val sendMessage = { conversationId: String, body: String ->
+        val message =
+            Message(
+                id = "sent-${nextSentNumber.intValue}",
+                conversationId = conversationId,
+                senderId = viewerId,
+                body = body,
+                createdAt = Clock.System.now().toEpochMilliseconds(),
+            )
+        if (validateMessage(message) == null) {
+            nextSentNumber.intValue += 1
+            chatMessages[conversationId] = chatMessages[conversationId].orEmpty() + message
+        }
+    }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
@@ -113,6 +157,29 @@ fun Router() {
                                     onPostRequest = { navigator.navigate(CreateRequestScreenKey) },
                                 )
                             }
+                        }
+                        entry<ChatScreenKey> {
+                            Shell(ChatScreenKey, navigator) {
+                                ChatScreen(
+                                    conversations = sampleConversations,
+                                    messages = chatMessages,
+                                    listings = listings.listings,
+                                    requests = createdRequests + sampleRequests,
+                                    viewerId = viewerId,
+                                    onOpen = { id -> navigator.navigate(ChatThreadScreenKey(id)) },
+                                )
+                            }
+                        }
+                        entry<ChatThreadScreenKey> { key ->
+                            ChatThreadScreen(
+                                conversation = sampleConversations.firstOrNull { it.id == key.conversationId },
+                                messages = chatMessages[key.conversationId].orEmpty(),
+                                listings = listings.listings,
+                                requests = createdRequests + sampleRequests,
+                                viewerId = viewerId,
+                                onSend = { body -> sendMessage(key.conversationId, body) },
+                                onBack = { navigator.pop() },
+                            )
                         }
                         entry<CreateRequestScreenKey> {
                             CreateRequestScreen(onSubmit = { request ->
