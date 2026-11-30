@@ -207,7 +207,8 @@ fun Router() {
                         }
                         entry<ProfileScreenKey> {
                             Shell(ProfileScreenKey, navigator) {
-                                auth.session?.user?.let { ProfileScreen(it) }
+                                // shortcut: saving a new name is wired to the server in a later step.
+                                auth.session?.user?.let { ProfileScreen(it, onSaveName = { _, _ -> }) }
                             }
                         }
                         entry<CreateScreenKey> {

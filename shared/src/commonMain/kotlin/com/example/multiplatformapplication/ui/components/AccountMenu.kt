@@ -115,27 +115,13 @@ fun AccountMenu() {
                 }
             }
         }
-        if (showPasswordDialog) {
-            ChangePasswordDialog(
-                onDismiss = { showPasswordDialog = false },
-                onSubmit = { currentPassword, newPassword ->
-                    auth.api.changePassword(
-                        ChangePasswordRequest(
-                            currentPassword = currentPassword,
-                            newPassword = newPassword,
-                        ),
-                    )
-                },
-            )
-        }
+        if (showPasswordDialog) ChangePasswordDialog(onDismiss = { showPasswordDialog = false })
     }
 }
 
 @Composable
-private fun ChangePasswordDialog(
-    onDismiss: () -> Unit,
-    onSubmit: suspend (currentPassword: String, newPassword: String) -> Unit,
-) {
+internal fun ChangePasswordDialog(onDismiss: () -> Unit) {
+    val auth = LocalAuth.current
     val scope = rememberCoroutineScope()
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -151,7 +137,9 @@ private fun ChangePasswordDialog(
         busy = true
         scope.launch {
             try {
-                onSubmit(currentPassword, newPassword)
+                auth.api.changePassword(
+                    ChangePasswordRequest(currentPassword = currentPassword, newPassword = newPassword),
+                )
                 onDismiss()
             } catch (error: ApiException) {
                 serverError = error.message
