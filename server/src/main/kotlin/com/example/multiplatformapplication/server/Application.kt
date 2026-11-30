@@ -28,7 +28,8 @@ import kotlinx.serialization.json.Json
 fun main() {
     val env = loadServerEnv()
     val store = SupabaseGateway(env.supabaseUrl, env.supabaseSecret)
-    embeddedServer(Netty, port = 8080, host = "0.0.0.0") {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    embeddedServer(Netty, port = port, host = "0.0.0.0") {
         module(store)
         launch { runExpiryJob(store) }
     }.start(wait = true)
