@@ -13,7 +13,9 @@ import com.example.multiplatformapplication.auth.AuthController
 import com.example.multiplatformapplication.auth.createSessionStore
 import com.example.multiplatformapplication.navigation.LocalAuth
 import com.example.multiplatformapplication.navigation.Router
+import com.example.multiplatformapplication.state.ChatViewModel
 import com.example.multiplatformapplication.state.ListingsViewModel
+import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.state.RequestsViewModel
@@ -25,10 +27,12 @@ fun App() {
     val listings = viewModel { ListingsViewModel() }
     val auth = remember { AuthController(createSessionStore()) }
     val requests = viewModel { RequestsViewModel(auth.api) }
+    val chat = viewModel { ChatViewModel(auth.api) }
     JACpotTheme {
         CompositionLocalProvider(
             LocalListings provides listings,
             LocalRequests provides requests,
+            LocalChat provides chat,
             LocalAuth provides auth,
         ) {
             // Nothing else paints the theme background.

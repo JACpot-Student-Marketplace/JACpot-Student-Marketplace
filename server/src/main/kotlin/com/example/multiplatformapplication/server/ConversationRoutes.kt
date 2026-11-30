@@ -14,10 +14,15 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.close
 
 fun Route.conversationRoutes(
     store: StudentStore,
     clock: () -> Long,
+    hub: ConversationHub,
 ) {
     post("/conversations") {
         val student = call.principal<StudentPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
@@ -92,7 +97,40 @@ fun Route.conversationRoutes(
         if (saved == null) {
             call.respond(HttpStatusCode.NotFound, ApiError("Conversation not found."))
         } else {
+            hub.publish(saved)
             call.respond(HttpStatusCode.Created, saved)
+        }
+    }
+}
+
+fun Route.conversationLiveRoute(
+    store: StudentStore,
+    clock: () -> Long,
+    hub: ConversationHub,
+) {
+    webSocket("/conversations/{id}/live") {
+        val token = call.request.queryParameters["token"]?.takeIf { it.isNotBlank() }
+        val student = token?.let { store.findValidSession(hashSessionToken(it), clock()) }
+        if (student == null) {
+            close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Unauthorized"))
+            return@webSocket
+        }
+        val conversation = call.parameters["id"]?.let { store.conversation(it) }
+        if (conversation == null) {
+            close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Conversation not found."))
+            return@webSocket
+        }
+        if (conversation.buyerId != student.userId && conversation.sellerId != student.userId) {
+            close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Forbidden"))
+            return@webSocket
+        }
+        hub.join(conversation.id, this)
+        try {
+            for (frame in incoming) {
+                if (frame !is Frame.Text) continue
+            }
+        } finally {
+            hub.leave(conversation.id, this)
         }
     }
 }

@@ -34,12 +34,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.data.chatHeader
-import com.example.multiplatformapplication.data.mockUsers
 import com.example.multiplatformapplication.data.studentName
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.formatTimeAgo
 import com.example.multiplatformapplication.model.validateMessage
 import com.example.multiplatformapplication.ui.components.JACpotButton
@@ -52,7 +52,9 @@ fun ChatScreen(
     messages: Map<String, List<Message>>,
     listings: List<Listing>,
     requests: List<Request>,
+    users: List<User>,
     viewerId: String,
+    error: String?,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -64,12 +66,26 @@ fun ChatScreen(
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
         )
+        if (error != null) {
+            Text(
+                error,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        if (conversations.isEmpty()) {
+            Text(
+                "No conversations yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(conversations, key = { it.id }) { conversation ->
-                val header = chatHeader(conversation, viewerId, mockUsers, listings, requests)
+                val header = chatHeader(conversation, viewerId, users, listings, requests)
                 val preview = messages[conversation.id].orEmpty().lastOrNull()
                 Card(onClick = { onOpen(conversation.id) }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -107,7 +123,9 @@ fun ChatThreadScreen(
     messages: List<Message>,
     listings: List<Listing>,
     requests: List<Request>,
+    users: List<User>,
     viewerId: String,
+    error: String?,
     onSend: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -131,7 +149,7 @@ fun ChatThreadScreen(
             if (conversation == null) {
                 Text("Conversation", style = MaterialTheme.typography.titleMedium)
             } else {
-                val header = chatHeader(conversation, viewerId, mockUsers, listings, requests)
+                val header = chatHeader(conversation, viewerId, users, listings, requests)
                 Column(Modifier.weight(1f)) {
                     Text(
                         header.itemTitle,
@@ -160,12 +178,19 @@ fun ChatThreadScreen(
                 MessageBubble(
                     message = message,
                     mine = message.senderId == viewerId,
-                    senderName = studentName(message.senderId, mockUsers),
+                    senderName = studentName(message.senderId, users),
                     timeLabel = formatTimeAgo(message.createdAt, now),
                 )
             }
         }
         HorizontalDivider()
+        if (error != null) {
+            Text(
+                error,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

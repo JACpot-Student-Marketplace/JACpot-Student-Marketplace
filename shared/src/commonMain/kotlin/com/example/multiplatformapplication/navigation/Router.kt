@@ -5,10 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
@@ -17,11 +16,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
-import com.example.multiplatformapplication.data.mockChatMessages
-import com.example.multiplatformapplication.data.mockConversations
-import com.example.multiplatformapplication.data.mockRequests
-import com.example.multiplatformapplication.model.Message
-import com.example.multiplatformapplication.model.validateMessage
+import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.AccountMenu
@@ -37,7 +32,6 @@ import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
-import kotlin.time.Clock
 
 @Serializable
 data object LoginScreenKey : NavKey
@@ -114,33 +108,8 @@ fun Router() {
     val navigator = remember(backStack) { Navigator(backStack) }
     val listings = LocalListings.current
     val requests = LocalRequests.current
-    val sampleNow = remember { Clock.System.now().toEpochMilliseconds() }
-    val sampleRequests = remember { mockRequests(sampleNow) }
-    val sampleConversations = remember { mockConversations(sampleNow) }
-    val chatMessages =
-        remember {
-            mutableStateMapOf<String, List<Message>>().apply {
-                mockChatMessages(sampleNow).groupBy { it.conversationId }.forEach { (id, thread) ->
-                    put(id, thread)
-                }
-            }
-        }
-    val nextSentNumber = remember { mutableIntStateOf(1) }
-    val viewerId = listings.currentUserId
-    val sendMessage = { conversationId: String, body: String ->
-        val message =
-            Message(
-                id = "sent-${nextSentNumber.intValue}",
-                conversationId = conversationId,
-                senderId = viewerId,
-                body = body,
-                createdAt = Clock.System.now().toEpochMilliseconds(),
-            )
-        if (validateMessage(message) == null) {
-            nextSentNumber.intValue += 1
-            chatMessages[conversationId] = chatMessages[conversationId].orEmpty() + message
-        }
-    }
+    val chat = LocalChat.current
+    val viewerId = auth.session?.user?.id.orEmpty()
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
@@ -173,24 +142,33 @@ fun Router() {
                         }
                         entry<ChatScreenKey> {
                             Shell(ChatScreenKey, navigator) {
+                                LaunchedEffect(Unit) { chat.refresh() }
                                 ChatScreen(
-                                    conversations = sampleConversations,
-                                    messages = chatMessages,
+                                    conversations = chat.conversations,
+                                    messages = chat.messages,
                                     listings = listings.listings,
-                                    requests = sampleRequests + requests.requests,
+                                    requests = requests.requests,
+                                    users = chat.users,
                                     viewerId = viewerId,
+                                    error = chat.error,
                                     onOpen = { id -> navigator.navigate(ChatThreadScreenKey(id)) },
                                 )
                             }
                         }
                         entry<ChatThreadScreenKey> { key ->
+                            DisposableEffect(key.conversationId) {
+                                chat.open(key.conversationId)
+                                onDispose { chat.close(key.conversationId) }
+                            }
                             ChatThreadScreen(
-                                conversation = sampleConversations.firstOrNull { it.id == key.conversationId },
-                                messages = chatMessages[key.conversationId].orEmpty(),
+                                conversation = chat.conversations.firstOrNull { it.id == key.conversationId },
+                                messages = chat.messages[key.conversationId].orEmpty(),
                                 listings = listings.listings,
-                                requests = sampleRequests + requests.requests,
+                                requests = requests.requests,
+                                users = chat.users,
                                 viewerId = viewerId,
-                                onSend = { body -> sendMessage(key.conversationId, body) },
+                                error = chat.error,
+                                onSend = { body -> chat.send(key.conversationId, body) },
                                 onBack = { navigator.pop() },
                             )
                         }
