@@ -28,6 +28,7 @@ import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
 import com.example.multiplatformapplication.ui.screens.LoginScreen
 import com.example.multiplatformapplication.ui.screens.MarketplaceScreen
 import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
+import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
@@ -198,7 +199,11 @@ fun Router() {
                         entry<CreateAccountScreenKey> {
                             CreateAccountScreen()
                         }
-                        entry<ProfileScreenKey> { Shell(ProfileScreenKey, navigator) { PlaceholderScreen("Profile") } }
+                        entry<ProfileScreenKey> {
+                            Shell(ProfileScreenKey, navigator) {
+                                auth.session?.user?.let { ProfileScreen(it) }
+                            }
+                        }
                         entry<CreateScreenKey> {
                             CreateSellItemForm(onCreated = {
                                 navigator.popUntil(HomeScreenKey)
