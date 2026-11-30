@@ -14,6 +14,8 @@ import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class ChatViewModel(
@@ -47,20 +49,43 @@ class ChatViewModel(
             viewModelScope.launch {
                 error = null
                 try {
-                    val history = api.messages(conversationId).sortedBy { it.createdAt }
-                    messages = messages + (conversationId to history)
-                    api.liveMessages(conversationId).collect { incoming ->
-                        val merged = mergeMessage(messages[conversationId].orEmpty(), incoming)
-                        messages = messages + (conversationId to merged)
-                    }
+                    showHistory(conversationId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiException) {
                     error = e.message
+                    return@launch
                 } catch (_: Throwable) {
                     error = "Could not reach JACpot. Try again."
+                    return@launch
+                }
+                while (isActive) {
+                    try {
+                        api.liveMessages(conversationId).collect { incoming ->
+                            val merged = mergeMessage(messages[conversationId].orEmpty(), incoming)
+                            messages = messages + (conversationId to merged)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // The browser socket can drop after a frame. History is still on screen.
+                    }
+                    if (!isActive) break
+                    delay(1_000)
+                    try {
+                        showHistory(conversationId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Keep the messages already shown and try the socket again.
+                    }
                 }
             }
+    }
+
+    private suspend fun showHistory(conversationId: String) {
+        val history = api.messages(conversationId).sortedBy { it.createdAt }
+        messages = messages + (conversationId to history)
     }
 
     /** Ignores a dispose from the thread we have already left. */
@@ -71,20 +96,22 @@ class ChatViewModel(
         openConversationId = null
     }
 
-    fun send(conversationId: String, body: String) =
-        call {
-            val candidate =
-                Message(
-                    id = "draft",
-                    conversationId = conversationId,
-                    senderId = "",
-                    body = body,
-                    createdAt = 0L,
-                )
-            if (validateMessage(candidate) != null) return@call
-            val saved = api.sendMessage(conversationId, NewMessage(body))
-            messages = messages + (conversationId to mergeMessage(messages[conversationId].orEmpty(), saved))
-        }
+    fun send(
+        conversationId: String,
+        body: String,
+    ) = call {
+        val candidate =
+            Message(
+                id = "draft",
+                conversationId = conversationId,
+                senderId = "",
+                body = body,
+                createdAt = 0L,
+            )
+        if (validateMessage(candidate) != null) return@call
+        val saved = api.sendMessage(conversationId, NewMessage(body))
+        messages = messages + (conversationId to mergeMessage(messages[conversationId].orEmpty(), saved))
+    }
 
     private fun call(block: suspend () -> Unit) {
         viewModelScope.launch {
@@ -103,7 +130,10 @@ class ChatViewModel(
 }
 
 /** The POST response and the socket echo are the same stored row. */
-fun mergeMessage(messages: List<Message>, incoming: Message): List<Message> {
+fun mergeMessage(
+    messages: List<Message>,
+    incoming: Message,
+): List<Message> {
     if (messages.any { it.id == incoming.id }) return messages
     return (messages + incoming).sortedBy { it.createdAt }
 }

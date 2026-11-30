@@ -6,6 +6,8 @@ import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.Request
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -19,6 +21,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.WebSocketSession
+import io.ktor.websocket.close
+import io.ktor.websocket.readText
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -163,6 +171,100 @@ class ConversationRouteTest {
                 send(HttpCall.Post, "/conversations", bob.token, """{"requestId":"${expired.id}"}""").status,
             )
         }
+
+    @Test
+    fun participantsReceiveTheStoredMessageLiveAndHistoryIsOldestFirst() {
+        var now = 1_700_000_000_000L
+        val store = InMemoryStudentStore()
+        testApplication {
+            application {
+                module(store, PasswordHasher(cost = 4)) {
+                    now += 1_000
+                    now
+                }
+            }
+            val sockets = createClient { install(WebSockets) }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
+            val bobSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${bob.token}")
+
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                send(HttpCall.Post, "/conversations/${conversation.id}/messages", bob.token, """{"body":"  "}""").status,
+            )
+            val first =
+                Json.decodeFromString<Message>(
+                    send(
+                        HttpCall.Post,
+                        "/conversations/${conversation.id}/messages",
+                        bob.token,
+                        """{"body":"Is it still available?"}""",
+                    ).bodyAsText(),
+                )
+            val second =
+                Json.decodeFromString<Message>(
+                    send(
+                        HttpCall.Post,
+                        "/conversations/${conversation.id}/messages",
+                        ada.token,
+                        """{"body":"Yes."}""",
+                    ).bodyAsText(),
+                )
+
+            val adaFrames = listOf(receiveMessage(adaSocket), receiveMessage(adaSocket))
+            val bobFrames = listOf(receiveMessage(bobSocket), receiveMessage(bobSocket))
+            assertEquals(listOf(first, second), adaFrames)
+            assertEquals(listOf(first, second), bobFrames)
+
+            val loaded =
+                Json.decodeFromString<List<Message>>(
+                    send(HttpCall.Get, "/conversations/${conversation.id}/messages", ada.token).bodyAsText(),
+                )
+            assertEquals(listOf(first.body, second.body), loaded.map { it.body })
+            assertTrue(loaded[0].createdAt < loaded[1].createdAt)
+            adaSocket.close()
+            bobSocket.close()
+        }
+    }
+
+    @Test
+    fun aThirdStudentCannotReceiveLiveMessages() {
+        val store = InMemoryStudentStore()
+        testApplication {
+            application { module(store, PasswordHasher(cost = 4)) }
+            val sockets = createClient { install(WebSockets) }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val cara = signIn("cara")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+
+            val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
+            val caraSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${cara.token}")
+            val missing = sockets.webSocketSession("/conversations/missing-conversation/live?token=${ada.token}")
+            val anonymous = sockets.webSocketSession("/conversations/${conversation.id}/live")
+
+            val rejected = caraSocket.closeReason.await()
+            assertEquals("Forbidden", rejected?.message)
+            assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, rejected?.code)
+            assertEquals("Conversation not found.", missing.closeReason.await()?.message)
+            assertEquals("Unauthorized", anonymous.closeReason.await()?.message)
+
+            send(
+                HttpCall.Post,
+                "/conversations/${conversation.id}/messages",
+                bob.token,
+                """{"body":"Hello"}""",
+            )
+            assertEquals("Hello", receiveMessage(adaSocket).body)
+            adaSocket.close()
+        }
+    }
 }
 
 private enum class HttpCall { Get, Post, Put }
@@ -210,6 +312,12 @@ private suspend fun ApplicationTestBuilder.createRequest(token: String): String 
         )
     return Json.decodeFromString<Request>(response.bodyAsText()).id
 }
+
+private suspend fun receiveMessage(socket: WebSocketSession): Message =
+    withTimeout(5_000) {
+        val frame = socket.incoming.receive() as Frame.Text
+        Json.decodeFromString(frame.readText())
+    }
 
 private suspend fun ApplicationTestBuilder.send(
     method: HttpCall,

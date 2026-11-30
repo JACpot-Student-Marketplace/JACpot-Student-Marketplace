@@ -14,13 +14,19 @@ class ConversationHub {
     private val mutex = Mutex()
     private val sessions = mutableMapOf<String, MutableSet<WebSocketSession>>()
 
-    suspend fun join(conversationId: String, session: WebSocketSession) {
+    suspend fun join(
+        conversationId: String,
+        session: WebSocketSession,
+    ) {
         mutex.withLock {
             sessions.getOrPut(conversationId) { mutableSetOf() }.add(session)
         }
     }
 
-    suspend fun leave(conversationId: String, session: WebSocketSession) {
+    suspend fun leave(
+        conversationId: String,
+        session: WebSocketSession,
+    ) {
         mutex.withLock {
             val room = sessions[conversationId] ?: return
             room.remove(session)

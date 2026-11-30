@@ -37,7 +37,6 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
-import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
@@ -127,7 +126,8 @@ class JacpotApi(
             ) {
                 for (frame in incoming) {
                     if (frame is Frame.Text) {
-                        this@flow.emit(Json.decodeFromString<Message>(frame.readText()))
+                        val text = frame.data.decodeToString()
+                        this@flow.emit(Json.decodeFromString<Message>(text))
                     }
                 }
             }

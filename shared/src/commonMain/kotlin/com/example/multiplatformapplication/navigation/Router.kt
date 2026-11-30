@@ -109,7 +109,11 @@ fun Router() {
     val listings = LocalListings.current
     val requests = LocalRequests.current
     val chat = LocalChat.current
-    val viewerId = auth.session?.user?.id.orEmpty()
+    val viewerId =
+        auth.session
+            ?.user
+            ?.id
+            .orEmpty()
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
