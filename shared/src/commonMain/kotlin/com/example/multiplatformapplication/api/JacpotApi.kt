@@ -48,8 +48,8 @@ class ApiException(
 class JacpotApi(
     private val http: HttpClient,
     private val token: () -> String? = { null },
-) {
-    suspend fun users(): List<User> = http.get("/users").bodyOrThrow()
+) : ConversationApi {
+    override suspend fun users(): List<User> = http.get("/users").bodyOrThrow()
 
     suspend fun listings(): List<Listing> = http.get("/listings").bodyOrThrow()
 
@@ -100,13 +100,13 @@ class JacpotApi(
                 setBody(request)
             }.bodyOrThrow()
 
-    suspend fun conversations(): List<Conversation> = http.get("/conversations").bodyOrThrow()
+    override suspend fun conversations(): List<Conversation> = http.get("/conversations").bodyOrThrow()
 
     suspend fun conversation(id: String): Conversation = http.get("/conversations/$id").bodyOrThrow()
 
-    suspend fun messages(conversationId: String): List<Message> = http.get("/conversations/$conversationId/messages").bodyOrThrow()
+    override suspend fun messages(conversationId: String): List<Message> = http.get("/conversations/$conversationId/messages").bodyOrThrow()
 
-    suspend fun sendMessage(
+    override suspend fun sendMessage(
         conversationId: String,
         message: NewMessage,
     ): Message =
@@ -117,7 +117,7 @@ class JacpotApi(
             }.bodyOrThrow()
 
     /** Messages stored after this socket connects. History comes from [messages]. */
-    fun liveMessages(conversationId: String): Flow<Message> =
+    override fun liveMessages(conversationId: String): Flow<Message> =
         flow {
             val sessionToken = token()?.takeIf { it.isNotBlank() } ?: return@flow
             http.webSocket(

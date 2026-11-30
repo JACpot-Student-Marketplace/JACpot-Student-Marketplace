@@ -1,11 +1,15 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.api.JacpotApi
 import com.example.multiplatformapplication.model.AuthResponse
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.Request
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.get
@@ -19,6 +23,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.websocket.CloseReason
@@ -26,6 +31,9 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -265,6 +273,62 @@ class ConversationRouteTest {
             adaSocket.close()
         }
     }
+
+    @Test
+    fun jacpotApiLoadsHistoryAndDecodesLiveFramesForParticipantsOnly() {
+        var now = 1_700_000_000_000L
+        val store = InMemoryStudentStore()
+        testApplication {
+            application {
+                module(store, PasswordHasher(cost = 4)) {
+                    now += 1_000
+                    now
+                }
+            }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val cara = signIn("cara")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            val adaApi = apiFor(ada.token)
+            val bobApi = apiFor(bob.token)
+            val caraApi = apiFor(cara.token)
+
+            val first = bobApi.sendMessage(conversation.id, NewMessage("Is it still available?"))
+            val loaded = adaApi.messages(conversation.id)
+            assertEquals(listOf(first), loaded)
+
+            val received = mutableListOf<Message>()
+            val outsider = mutableListOf<Message>()
+            coroutineScope {
+                val listening =
+                    launch {
+                        adaApi.liveMessages(conversation.id).collect { received += it }
+                    }
+                val rejected =
+                    launch {
+                        try {
+                            caraApi.liveMessages(conversation.id).collect { outsider += it }
+                        } catch (_: Throwable) {
+                        }
+                    }
+                delay(300)
+                val second = adaApi.sendMessage(conversation.id, NewMessage("Yes."))
+                withTimeout(5_000) {
+                    while (received.none { it.id == second.id }) delay(20)
+                }
+                assertEquals(second, received.single { it.id == second.id })
+                delay(300)
+                assertTrue(outsider.isEmpty())
+                val history = adaApi.messages(conversation.id)
+                assertEquals(listOf(first.body, second.body), history.map { it.body })
+                assertTrue(history[0].createdAt < history[1].createdAt)
+                listening.cancel()
+                rejected.cancel()
+            }
+        }
+    }
 }
 
 private enum class HttpCall { Get, Post, Put }
@@ -312,6 +376,20 @@ private suspend fun ApplicationTestBuilder.createRequest(token: String): String 
         )
     return Json.decodeFromString<Request>(response.bodyAsText()).id
 }
+
+private fun ApplicationTestBuilder.apiFor(token: String): JacpotApi =
+    JacpotApi(
+        createClient {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+            install(WebSockets)
+            defaultRequest {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        },
+        token = { token },
+    )
 
 private suspend fun receiveMessage(socket: WebSocketSession): Message =
     withTimeout(5_000) {

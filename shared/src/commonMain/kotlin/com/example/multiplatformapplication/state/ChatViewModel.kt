@@ -6,21 +6,24 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multiplatformapplication.api.ApiException
-import com.example.multiplatformapplication.api.JacpotApi
+import com.example.multiplatformapplication.api.ConversationApi
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class ChatViewModel(
-    private val api: JacpotApi,
+    private val api: ConversationApi,
+    scope: CoroutineScope? = null,
 ) : ViewModel() {
+    private val workScope = scope ?: viewModelScope
     var conversations: List<Conversation> by mutableStateOf(emptyList())
         private set
 
@@ -46,7 +49,7 @@ class ChatViewModel(
         liveJob?.cancel()
         openConversationId = conversationId
         liveJob =
-            viewModelScope.launch {
+            workScope.launch {
                 error = null
                 try {
                     showHistory(conversationId)
@@ -114,7 +117,7 @@ class ChatViewModel(
     }
 
     private fun call(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        workScope.launch {
             error = null
             try {
                 block()
