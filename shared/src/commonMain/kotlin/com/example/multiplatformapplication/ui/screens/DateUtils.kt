@@ -48,8 +48,8 @@ internal fun toEpochMillis(
 
 private val shortMonths = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-/** "Mar 5, 2027" for an epoch-millis moment, in UTC (civil-from-days algorithm, the inverse of [toEpochMillis]). */
-internal fun formatDate(millis: Long): String {
+/** (year, month 1-12, day) of an epoch-millis moment in UTC: the inverse of [toEpochMillis]. */
+internal fun civilDate(millis: Long): Triple<Int, Int, Int> {
     val z = millis.floorDiv(DAY_MS) + 719_468
     val era = z.floorDiv(146_097)
     val doe = z - era * 146_097
@@ -59,5 +59,11 @@ internal fun formatDate(millis: Long): String {
     val day = doy - (153 * mp + 2) / 5 + 1
     val month = if (mp < 10) mp + 3 else mp - 9
     val year = yoe + era * 400 + if (month <= 2) 1 else 0
-    return "${shortMonths[(month - 1).toInt()]} $day, $year"
+    return Triple(year.toInt(), month.toInt(), day.toInt())
+}
+
+/** "Mar 5, 2027" for an epoch-millis moment, in UTC. */
+internal fun formatDate(millis: Long): String {
+    val (year, month, day) = civilDate(millis)
+    return "${shortMonths[month - 1]} $day, $year"
 }

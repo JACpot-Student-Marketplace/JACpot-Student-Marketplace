@@ -5,6 +5,9 @@ import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -28,6 +31,10 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
 
@@ -183,6 +190,116 @@ class SupabaseGateway(
         return rows.first().toListing()
     }
 
+    override suspend fun requests(): List<Request> {
+        val response =
+            http.get("$rest/requests") {
+                parameter("select", REQUEST_COLUMNS)
+                parameter("order", "created_at.desc")
+            }
+        if (!response.status.isSuccess()) error("Could not load requests (${response.status.value})")
+        return response.body<List<RequestRow>>().map { it.toRequest() }
+    }
+
+    override suspend fun request(id: String): Request? {
+        val response =
+            http.get("$rest/requests") {
+                parameter("select", REQUEST_COLUMNS)
+                parameter("id", "eq.$id")
+                parameter("limit", "1")
+            }
+        // A malformed id is a 400 from Postgres (invalid uuid); treat it as not found.
+        if (response.status == HttpStatusCode.BadRequest) return null
+        if (!response.status.isSuccess()) error("Could not load request (${response.status.value})")
+        return response.body<List<RequestRow>>().firstOrNull()?.toRequest()
+    }
+
+    override suspend fun createRequest(
+        ownerId: String,
+        request: NewRequest,
+        expiresAt: Long,
+    ): Request {
+        val response =
+            http.post("$rest/requests") {
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    RequestInsert(
+                        ownerId = ownerId,
+                        title = request.title,
+                        description = request.description,
+                        courseCode = request.courseCode,
+                        maxBudgetCents = request.maxBudgetCents,
+                        neededBy = request.neededBy?.let { Instant.ofEpochMilli(it).toString() },
+                        expiresAt = Instant.ofEpochMilli(expiresAt).toString(),
+                    ),
+                )
+            }
+        if (!response.status.isSuccess()) error("Could not create request (${response.status.value})")
+        return response.body<List<RequestRow>>().first().toRequest()
+    }
+
+    override suspend fun updateRequest(
+        id: String,
+        request: NewRequest,
+        expiresAt: Long,
+    ): Request? =
+        patchRequest(
+            id,
+            // Explicit nulls so clearing course code, budget or date really clears the column.
+            buildJsonObject {
+                put("title", request.title)
+                put("description", request.description)
+                put("course_code", request.courseCode)
+                put("max_budget_cents", request.maxBudgetCents)
+                put("needed_by", request.neededBy?.let { Instant.ofEpochMilli(it).toString() })
+                put("expires_at", Instant.ofEpochMilli(expiresAt).toString())
+            },
+        )
+
+    override suspend fun setRequestStatus(
+        id: String,
+        status: RequestStatus,
+    ): Request? = patchRequest(id, buildJsonObject { put("status", status.name) })
+
+    override suspend fun expireRequests(nowMillis: Long): Int {
+        val response =
+            http.patch("$rest/requests") {
+                parameter("status", "eq.ACTIVE")
+                parameter("expires_at", "lte.${Instant.ofEpochMilli(nowMillis)}")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    buildJsonObject {
+                        put("status", RequestStatus.EXPIRED.name)
+                        put("updated_at", Instant.ofEpochMilli(nowMillis).toString())
+                    },
+                )
+            }
+        if (!response.status.isSuccess()) error("Could not expire requests (${response.status.value})")
+        return response.body<List<RequestRow>>().size
+    }
+
+    override suspend fun deleteRequest(id: String) {
+        val response = http.delete("$rest/requests") { parameter("id", "eq.$id") }
+        response.bodyAsText()
+        if (!response.status.isSuccess()) error("Could not delete request (${response.status.value})")
+    }
+
+    private suspend fun patchRequest(
+        id: String,
+        fields: JsonObject,
+    ): Request? {
+        val response =
+            http.patch("$rest/requests") {
+                parameter("id", "eq.$id")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(JsonObject(fields + ("updated_at" to JsonPrimitive(Instant.now().toString()))))
+            }
+        if (!response.status.isSuccess()) error("Could not update request (${response.status.value})")
+        return response.body<List<RequestRow>>().firstOrNull()?.toRequest()
+    }
+
     private suspend fun findPublicUser(id: String): User? {
         val response =
             http.get("$rest/users") {
@@ -275,6 +392,50 @@ private data class SessionRow(
 private data class PasswordUpdate(
     @SerialName("password_hash") val passwordHash: String,
 )
+
+private const val REQUEST_COLUMNS =
+    "id,owner_id,title,description,course_code,max_budget_cents,needed_by,expires_at,status,created_at,updated_at"
+
+@Serializable
+private data class RequestInsert(
+    @SerialName("owner_id") val ownerId: String,
+    val title: String,
+    val description: String,
+    @SerialName("course_code") val courseCode: String? = null,
+    @SerialName("max_budget_cents") val maxBudgetCents: Long? = null,
+    @SerialName("needed_by") val neededBy: String? = null,
+    @SerialName("expires_at") val expiresAt: String,
+)
+
+@Serializable
+private data class RequestRow(
+    val id: String,
+    @SerialName("owner_id") val ownerId: String,
+    val title: String,
+    val description: String,
+    @SerialName("course_code") val courseCode: String? = null,
+    @SerialName("max_budget_cents") val maxBudgetCents: Long? = null,
+    @SerialName("needed_by") val neededBy: String? = null,
+    @SerialName("expires_at") val expiresAt: String,
+    val status: RequestStatus,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+) {
+    fun toRequest(): Request =
+        Request(
+            id = id,
+            ownerId = ownerId,
+            title = title,
+            description = description,
+            courseCode = courseCode,
+            maxBudgetCents = maxBudgetCents,
+            neededBy = neededBy?.let { Instant.parse(it).toEpochMilli() },
+            expiresAt = Instant.parse(expiresAt).toEpochMilli(),
+            status = status,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+            updatedAt = Instant.parse(updatedAt).toEpochMilli(),
+        )
+}
 
 @Serializable
 private data class ListingInsert(

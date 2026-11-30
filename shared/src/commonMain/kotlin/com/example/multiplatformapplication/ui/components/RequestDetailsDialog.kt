@@ -13,18 +13,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.data.mockUsers
 import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.formatPrice
 import com.example.multiplatformapplication.model.formatTimeAgo
 import com.example.multiplatformapplication.model.label
 import com.example.multiplatformapplication.ui.screens.formatDate
 
-// shortcut: poster comes from mock users, swap for a real user lookup with auth.
-private fun posterName(ownerId: String): String =
-    if (ownerId == "me") {
+// shortcut: poster comes from mock users, swap for a real user lookup (GET /users) once the feed needs real names.
+private fun posterName(
+    ownerId: String,
+    isOwner: Boolean,
+): String =
+    if (isOwner) {
         "you"
     } else {
         mockUsers.firstOrNull { it.id == ownerId }?.let { "${it.firstName} ${it.lastName}" } ?: "a JAC student"
@@ -36,7 +44,13 @@ fun RequestDetailsDialog(
     request: Request,
     now: Long,
     onDismiss: () -> Unit,
+    isOwner: Boolean = false,
+    onEdit: () -> Unit = {},
+    onClose: () -> Unit = {},
+    onMarkFulfilled: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
+    var confirmDelete by remember { mutableStateOf(false) }
     val pills =
         listOfNotNull(
             request.courseCode,
@@ -54,7 +68,7 @@ fun RequestDetailsDialog(
                 )
                 Text(request.title)
                 Text(
-                    "Requested by ${posterName(request.ownerId)} · posted ${formatTimeAgo(request.createdAt, now).lowercase()}",
+                    "Requested by ${posterName(request.ownerId, isOwner)} · posted ${formatTimeAgo(request.createdAt, now).lowercase()}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -82,6 +96,22 @@ fun RequestDetailsDialog(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Label("DESCRIPTION")
                         Text(request.description, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (isOwner) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (request.status == RequestStatus.ACTIVE) {
+                            JACpotButton("Edit", onClick = onEdit, style = ButtonStyle.Outlined)
+                            JACpotButton("Mark as fulfilled", onClick = onMarkFulfilled, style = ButtonStyle.Outlined)
+                            JACpotButton("Close request", onClick = onClose, style = ButtonStyle.Outlined)
+                        }
+                        // Delete cannot be undone, so it takes a second tap.
+                        JACpotButton(
+                            if (confirmDelete) "Tap again to delete" else "Delete",
+                            onClick = { if (confirmDelete) onDelete() else confirmDelete = true },
+                            style = ButtonStyle.Danger,
+                        )
                     }
                 }
             }

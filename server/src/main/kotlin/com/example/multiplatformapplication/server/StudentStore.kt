@@ -2,6 +2,9 @@ package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
 
 data class StoredStudent(
@@ -22,6 +25,32 @@ interface StudentStore {
     suspend fun listings(): List<Listing>
 
     suspend fun createListing(listing: NewListing): Listing
+
+    suspend fun requests(): List<Request>
+
+    suspend fun request(id: String): Request?
+
+    suspend fun createRequest(
+        ownerId: String,
+        request: NewRequest,
+        expiresAt: Long,
+    ): Request
+
+    suspend fun updateRequest(
+        id: String,
+        request: NewRequest,
+        expiresAt: Long,
+    ): Request?
+
+    /** Marks active requests whose expiry has passed as expired; returns how many changed. */
+    suspend fun expireRequests(nowMillis: Long): Int
+
+    suspend fun setRequestStatus(
+        id: String,
+        status: RequestStatus,
+    ): Request?
+
+    suspend fun deleteRequest(id: String)
 
     suspend fun findByEmail(email: String): StoredStudent?
 
