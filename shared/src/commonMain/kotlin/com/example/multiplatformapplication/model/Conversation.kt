@@ -12,3 +12,10 @@ data class Conversation(
     val createdAt: Long,
     val lastMessageAt: Long,
 )
+
+/** Body of open-conversation. Exactly one of the two ids is set. The server assigns buyer and seller. */
+@Serializable
+data class NewConversation(
+    val listingId: String? = null,
+    val requestId: String? = null,
+)

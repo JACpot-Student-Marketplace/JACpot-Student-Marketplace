@@ -21,6 +21,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import io.ktor.server.websocket.WebSockets
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -38,9 +39,11 @@ fun Application.module(
     hasher: PasswordHasher = PasswordHasher(),
     clock: () -> Long = { System.currentTimeMillis() },
 ) {
+    val hub = ConversationHub()
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true })
     }
+    install(WebSockets)
     install(CORS) {
         allowMethod(HttpMethod.Get)
         allowMethod(HttpMethod.Post)
@@ -61,9 +64,12 @@ fun Application.module(
     routing {
         registerRoute(store, hasher)
         loginRoute(store, hasher, clock)
+        // Browser sockets cannot send Authorization, so this route checks ?token= itself.
+        conversationLiveRoute(store, clock, hub)
         authenticate("student") {
             passwordRoute(store, hasher)
             requestRoutes(store, clock)
+            conversationRoutes(store, clock, hub)
             logoutRoute(store)
             get("/me") {
                 val student = call.principal<StudentPrincipal>()

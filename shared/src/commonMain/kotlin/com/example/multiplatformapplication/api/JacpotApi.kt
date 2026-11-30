@@ -3,9 +3,13 @@ package com.example.multiplatformapplication.api
 import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.AuthResponse
 import com.example.multiplatformapplication.model.ChangePasswordRequest
+import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.LoginRequest
+import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.RegisterRequest
 import com.example.multiplatformapplication.model.Request
@@ -16,6 +20,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -30,6 +36,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.websocket.Frame
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 
 class ApiException(
@@ -38,8 +47,9 @@ class ApiException(
 
 class JacpotApi(
     private val http: HttpClient,
-) {
-    suspend fun users(): List<User> = http.get("/users").bodyOrThrow()
+    private val token: () -> String? = { null },
+) : ConversationApi {
+    override suspend fun users(): List<User> = http.get("/users").bodyOrThrow()
 
     suspend fun listings(): List<Listing> = http.get("/listings").bodyOrThrow()
 
@@ -83,6 +93,46 @@ class JacpotApi(
         http.delete("/requests/$id").requireSuccess()
     }
 
+    suspend fun openConversation(request: NewConversation): Conversation =
+        http
+            .post("/conversations") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    override suspend fun conversations(): List<Conversation> = http.get("/conversations").bodyOrThrow()
+
+    suspend fun conversation(id: String): Conversation = http.get("/conversations/$id").bodyOrThrow()
+
+    override suspend fun messages(conversationId: String): List<Message> = http.get("/conversations/$conversationId/messages").bodyOrThrow()
+
+    override suspend fun sendMessage(
+        conversationId: String,
+        message: NewMessage,
+    ): Message =
+        http
+            .post("/conversations/$conversationId/messages") {
+                contentType(ContentType.Application.Json)
+                setBody(message)
+            }.bodyOrThrow()
+
+    /** Messages stored after this socket connects. History comes from [messages]. */
+    override fun liveMessages(conversationId: String): Flow<Message> =
+        flow {
+            val sessionToken = token()?.takeIf { it.isNotBlank() } ?: return@flow
+            http.webSocket(
+                path = "conversations/$conversationId/live",
+                request = { url.parameters.append("token", sessionToken) },
+            ) {
+                for (frame in incoming) {
+                    if (frame is Frame.Text) {
+                        val text = frame.data.decodeToString()
+                        this@flow.emit(Json.decodeFromString<Message>(text))
+                    }
+                }
+            }
+        }
+
     suspend fun register(request: RegisterRequest): User =
         http
             .post("/register") {
@@ -117,6 +167,7 @@ fun createApiClient(
 ): JacpotApi {
     val configured =
         http.config {
+            install(WebSockets)
             install(ContentNegotiation) {
                 json(Json { ignoreUnknownKeys = true })
             }
@@ -125,7 +176,7 @@ fun createApiClient(
                 token()?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             }
         }
-    return JacpotApi(configured)
+    return JacpotApi(configured, token)
 }
 
 private suspend inline fun <reified T> HttpResponse.bodyOrThrow(): T {

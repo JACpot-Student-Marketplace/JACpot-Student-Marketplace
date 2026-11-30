@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -41,6 +42,7 @@ private val tabs =
         Tab(HomeScreenKey, "Home", Icons.Default.Home),
         Tab(MarketplaceScreenKey, "Listings", Icons.AutoMirrored.Filled.List),
         Tab(RequestsScreenKey, "Requests", Icons.Default.Search),
+        Tab(ChatScreenKey, "Chat", Icons.Filled.Email),
         Tab(ProfileScreenKey, "Profile", Icons.Default.Person),
     )
 

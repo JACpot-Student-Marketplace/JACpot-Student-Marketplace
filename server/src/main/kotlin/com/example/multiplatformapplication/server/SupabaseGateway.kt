@@ -1,9 +1,11 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.Request
@@ -310,6 +312,134 @@ class SupabaseGateway(
         if (!response.status.isSuccess()) error("Could not look up user (${response.status.value})")
         return response.body<List<UserRow>>().firstOrNull()?.toUser()
     }
+
+    override suspend fun listing(id: String): Listing? {
+        val response =
+            http.get("$rest/listings") {
+                parameter("select", LISTING_COLUMNS)
+                parameter("id", "eq.$id")
+                parameter("limit", "1")
+            }
+        if (response.status == HttpStatusCode.BadRequest) return null
+        if (!response.status.isSuccess()) error("Could not load listing (${response.status.value})")
+        return response.body<List<ListingRow>>().firstOrNull()?.toListing()
+    }
+
+    override suspend fun openConversation(
+        listingId: String?,
+        requestId: String?,
+        buyerId: String,
+        sellerId: String,
+        now: Long,
+    ): OpenedConversation {
+        findConversation(listingId, requestId, buyerId, sellerId)?.let { return OpenedConversation.Existing(it) }
+        val response =
+            http.post("$rest/conversations") {
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    ConversationInsert(
+                        listingId = listingId,
+                        requestId = requestId,
+                        buyerId = buyerId,
+                        sellerId = sellerId,
+                        createdAt = Instant.ofEpochMilli(now).toString(),
+                        lastMessageAt = Instant.ofEpochMilli(now).toString(),
+                    ),
+                )
+            }
+        if (response.status == HttpStatusCode.Conflict) {
+            val existing =
+                findConversation(listingId, requestId, buyerId, sellerId)
+                    ?: error("Could not load the conversation that already exists")
+            return OpenedConversation.Existing(existing)
+        }
+        if (!response.status.isSuccess()) error("Could not create conversation (${response.status.value})")
+        return OpenedConversation.Created(response.body<List<ConversationRow>>().first().toConversation())
+    }
+
+    override suspend fun conversationsFor(userId: String): List<Conversation> {
+        val response =
+            http.get("$rest/conversations") {
+                parameter("select", CONVERSATION_COLUMNS)
+                parameter("or", "(buyer_id.eq.$userId,seller_id.eq.$userId)")
+                parameter("order", "created_at.asc")
+            }
+        if (!response.status.isSuccess()) error("Could not load conversations (${response.status.value})")
+        return response.body<List<ConversationRow>>().map { it.toConversation() }
+    }
+
+    override suspend fun conversation(id: String): Conversation? {
+        val response =
+            http.get("$rest/conversations") {
+                parameter("select", CONVERSATION_COLUMNS)
+                parameter("id", "eq.$id")
+                parameter("limit", "1")
+            }
+        if (response.status == HttpStatusCode.BadRequest) return null
+        if (!response.status.isSuccess()) error("Could not load conversation (${response.status.value})")
+        return response.body<List<ConversationRow>>().firstOrNull()?.toConversation()
+    }
+
+    override suspend fun messages(conversationId: String): List<Message> {
+        val response =
+            http.get("$rest/messages") {
+                parameter("select", MESSAGE_COLUMNS)
+                parameter("conversation_id", "eq.$conversationId")
+                parameter("order", "created_at.asc")
+            }
+        if (!response.status.isSuccess()) error("Could not load messages (${response.status.value})")
+        return response.body<List<MessageRow>>().map { it.toMessage() }
+    }
+
+    override suspend fun addMessage(
+        conversationId: String,
+        senderId: String,
+        body: String,
+        createdAt: Long,
+    ): Message? {
+        if (conversation(conversationId) == null) return null
+        val createdAtText = Instant.ofEpochMilli(createdAt).toString()
+        val response =
+            http.post("$rest/messages") {
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(MessageInsert(conversationId, senderId, body, createdAtText))
+            }
+        if (!response.status.isSuccess()) error("Could not send message (${response.status.value})")
+        val saved = response.body<List<MessageRow>>().first().toMessage()
+        val stamp =
+            http.patch("$rest/conversations") {
+                parameter("id", "eq.$conversationId")
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("last_message_at", createdAtText) })
+            }
+        if (!stamp.status.isSuccess()) error("Could not update conversation time (${stamp.status.value})")
+        return saved
+    }
+
+    private suspend fun findConversation(
+        listingId: String?,
+        requestId: String?,
+        buyerId: String,
+        sellerId: String,
+    ): Conversation? {
+        val response =
+            http.get("$rest/conversations") {
+                parameter("select", CONVERSATION_COLUMNS)
+                if (listingId != null) {
+                    parameter("listing_id", "eq.$listingId")
+                } else {
+                    parameter("request_id", "eq.$requestId")
+                }
+                parameter("buyer_id", "eq.$buyerId")
+                parameter("seller_id", "eq.$sellerId")
+                parameter("limit", "1")
+            }
+        if (response.status == HttpStatusCode.BadRequest) return null
+        if (!response.status.isSuccess()) error("Could not look up conversation (${response.status.value})")
+        return response.body<List<ConversationRow>>().firstOrNull()?.toConversation()
+    }
 }
 
 private const val PUBLIC_USER_COLUMNS =
@@ -500,3 +630,67 @@ private fun NewListing.toInsert(): ListingInsert =
         releaseDate = releaseDate,
         accessCodeUsed = accessCodeUsed,
     )
+
+private const val CONVERSATION_COLUMNS =
+    "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at"
+
+private const val MESSAGE_COLUMNS =
+    "id,conversation_id,sender_id,body,created_at"
+
+@Serializable
+private data class ConversationInsert(
+    @SerialName("listing_id") val listingId: String? = null,
+    @SerialName("request_id") val requestId: String? = null,
+    @SerialName("buyer_id") val buyerId: String,
+    @SerialName("seller_id") val sellerId: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_message_at") val lastMessageAt: String,
+)
+
+@Serializable
+private data class ConversationRow(
+    val id: String,
+    @SerialName("listing_id") val listingId: String? = null,
+    @SerialName("request_id") val requestId: String? = null,
+    @SerialName("buyer_id") val buyerId: String,
+    @SerialName("seller_id") val sellerId: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_message_at") val lastMessageAt: String,
+) {
+    fun toConversation(): Conversation =
+        Conversation(
+            id = id,
+            listingId = listingId,
+            requestId = requestId,
+            buyerId = buyerId,
+            sellerId = sellerId,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+            lastMessageAt = Instant.parse(lastMessageAt).toEpochMilli(),
+        )
+}
+
+@Serializable
+private data class MessageInsert(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+private data class MessageRow(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String,
+) {
+    fun toMessage(): Message =
+        Message(
+            id = id,
+            conversationId = conversationId,
+            senderId = senderId,
+            body = body,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+        )
+}

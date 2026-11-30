@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -15,9 +16,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
+import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.AccountMenu
+import com.example.multiplatformapplication.ui.screens.ChatScreen
+import com.example.multiplatformapplication.ui.screens.ChatThreadScreen
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
 import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
@@ -40,6 +44,14 @@ data object MarketplaceScreenKey : NavKey
 
 @Serializable
 data object RequestsScreenKey : NavKey
+
+@Serializable
+data object ChatScreenKey : NavKey
+
+@Serializable
+data class ChatThreadScreenKey(
+    val conversationId: String,
+) : NavKey
 
 @Serializable
 data object ProfileScreenKey : NavKey
@@ -67,6 +79,8 @@ val backStackConfig =
                     subclass(HomeScreenKey::class, HomeScreenKey.serializer())
                     subclass(MarketplaceScreenKey::class, MarketplaceScreenKey.serializer())
                     subclass(RequestsScreenKey::class, RequestsScreenKey.serializer())
+                    subclass(ChatScreenKey::class, ChatScreenKey.serializer())
+                    subclass(ChatThreadScreenKey::class, ChatThreadScreenKey.serializer())
                     subclass(ProfileScreenKey::class, ProfileScreenKey.serializer())
                     subclass(CreateScreenKey::class, CreateScreenKey.serializer())
                     subclass(CreateRequestScreenKey::class, CreateRequestScreenKey.serializer())
@@ -94,6 +108,12 @@ fun Router() {
     val navigator = remember(backStack) { Navigator(backStack) }
     val listings = LocalListings.current
     val requests = LocalRequests.current
+    val chat = LocalChat.current
+    val viewerId =
+        auth.session
+            ?.user
+            ?.id
+            .orEmpty()
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
@@ -123,6 +143,38 @@ fun Router() {
                                     onDelete = { requests.delete(it.id) },
                                 )
                             }
+                        }
+                        entry<ChatScreenKey> {
+                            Shell(ChatScreenKey, navigator) {
+                                LaunchedEffect(Unit) { chat.refresh() }
+                                ChatScreen(
+                                    conversations = chat.conversations,
+                                    messages = chat.messages,
+                                    listings = listings.listings,
+                                    requests = requests.requests,
+                                    users = chat.users,
+                                    viewerId = viewerId,
+                                    error = chat.error,
+                                    onOpen = { id -> navigator.navigate(ChatThreadScreenKey(id)) },
+                                )
+                            }
+                        }
+                        entry<ChatThreadScreenKey> { key ->
+                            DisposableEffect(key.conversationId) {
+                                chat.open(key.conversationId)
+                                onDispose { chat.close(key.conversationId) }
+                            }
+                            ChatThreadScreen(
+                                conversation = chat.conversations.firstOrNull { it.id == key.conversationId },
+                                messages = chat.messages[key.conversationId].orEmpty(),
+                                listings = listings.listings,
+                                requests = requests.requests,
+                                users = chat.users,
+                                viewerId = viewerId,
+                                error = chat.error,
+                                onSend = { body -> chat.send(key.conversationId, body) },
+                                onBack = { navigator.pop() },
+                            )
                         }
                         entry<CreateRequestScreenKey> {
                             CreateRequestScreen(
