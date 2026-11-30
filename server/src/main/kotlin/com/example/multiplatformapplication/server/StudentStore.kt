@@ -1,6 +1,8 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
+import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.Request
@@ -19,12 +21,48 @@ data class StudentPrincipal(
 
 class DuplicateEmailException : RuntimeException()
 
+/** Created means this call inserted the row. Existing means that item and pair were already stored. */
+sealed interface OpenedConversation {
+    val conversation: Conversation
+
+    data class Created(
+        override val conversation: Conversation,
+    ) : OpenedConversation
+
+    data class Existing(
+        override val conversation: Conversation,
+    ) : OpenedConversation
+}
+
 interface StudentStore {
     suspend fun users(): List<User>
 
     suspend fun listings(): List<Listing>
 
     suspend fun createListing(listing: NewListing): Listing
+
+    suspend fun listing(id: String): Listing?
+
+    suspend fun openConversation(
+        listingId: String?,
+        requestId: String?,
+        buyerId: String,
+        sellerId: String,
+        now: Long,
+    ): OpenedConversation
+
+    suspend fun conversationsFor(userId: String): List<Conversation>
+
+    suspend fun conversation(id: String): Conversation?
+
+    suspend fun messages(conversationId: String): List<Message>
+
+    suspend fun addMessage(
+        conversationId: String,
+        senderId: String,
+        body: String,
+        createdAt: Long,
+    ): Message?
 
     suspend fun requests(): List<Request>
 

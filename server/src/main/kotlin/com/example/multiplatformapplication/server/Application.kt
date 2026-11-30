@@ -64,6 +64,7 @@ fun Application.module(
         authenticate("student") {
             passwordRoute(store, hasher)
             requestRoutes(store, clock)
+            conversationRoutes(store, clock)
             logoutRoute(store)
             get("/me") {
                 val student = call.principal<StudentPrincipal>()

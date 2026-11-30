@@ -10,3 +10,9 @@ data class Message(
     val body: String,
     val createdAt: Long,
 )
+
+/** Body of send-message. The server sets the sender and the time. */
+@Serializable
+data class NewMessage(
+    val body: String,
+)

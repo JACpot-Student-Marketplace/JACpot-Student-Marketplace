@@ -3,9 +3,13 @@ package com.example.multiplatformapplication.api
 import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.AuthResponse
 import com.example.multiplatformapplication.model.ChangePasswordRequest
+import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.LoginRequest
+import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.RegisterRequest
 import com.example.multiplatformapplication.model.Request
@@ -82,6 +86,29 @@ class JacpotApi(
     suspend fun deleteRequest(id: String) {
         http.delete("/requests/$id").requireSuccess()
     }
+
+    suspend fun openConversation(request: NewConversation): Conversation =
+        http
+            .post("/conversations") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    suspend fun conversations(): List<Conversation> = http.get("/conversations").bodyOrThrow()
+
+    suspend fun conversation(id: String): Conversation = http.get("/conversations/$id").bodyOrThrow()
+
+    suspend fun messages(conversationId: String): List<Message> = http.get("/conversations/$conversationId/messages").bodyOrThrow()
+
+    suspend fun sendMessage(
+        conversationId: String,
+        message: NewMessage,
+    ): Message =
+        http
+            .post("/conversations/$conversationId/messages") {
+                contentType(ContentType.Application.Json)
+                setBody(message)
+            }.bodyOrThrow()
 
     suspend fun register(request: RegisterRequest): User =
         http
