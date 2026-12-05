@@ -9,6 +9,7 @@ import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.api.ConversationApi
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.validateMessage
@@ -36,6 +37,9 @@ class ChatViewModel(
     var error: String? by mutableStateOf(null)
         private set
 
+    var opening: Boolean by mutableStateOf(false)
+        private set
+
     private var liveJob: Job? = null
     private var openConversationId: String? = null
 
@@ -44,6 +48,41 @@ class ChatViewModel(
             conversations = api.conversations()
             users = api.users()
         }
+
+    /**
+     * Creates the conversation for this listing or request, or reuses the one the
+     * server already has for that item and the two students. [onOpened] runs only
+     * after the conversation is in [conversations].
+     */
+    fun start(
+        request: NewConversation,
+        onOpened: (Conversation) -> Unit,
+    ) {
+        if (opening) return
+        opening = true
+        workScope.launch {
+            error = null
+            try {
+                val opened = api.openConversation(request)
+                conversations =
+                    if (conversations.any { it.id == opened.id }) {
+                        conversations.map { if (it.id == opened.id) opened else it }
+                    } else {
+                        conversations + opened
+                    }
+                if (users.isEmpty()) users = api.users()
+                onOpened(opened)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                error = e.message
+            } catch (_: Throwable) {
+                error = "Could not reach JACpot. Try again."
+            } finally {
+                opening = false
+            }
+        }
+    }
 
     fun open(conversationId: String) {
         liveJob?.cancel()
