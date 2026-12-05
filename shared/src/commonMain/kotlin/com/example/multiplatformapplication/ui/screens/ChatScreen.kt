@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.data.chatHeader
+import com.example.multiplatformapplication.data.conversationsByRecentMessage
 import com.example.multiplatformapplication.data.studentName
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
@@ -59,6 +60,7 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
 ) {
     val now = remember { Clock.System.now().toEpochMilliseconds() }
+    val ordered = conversationsByRecentMessage(conversations, messages)
 
     Column(modifier.fillMaxSize()) {
         Text(
@@ -84,7 +86,7 @@ fun ChatScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(conversations, key = { it.id }) { conversation ->
+            items(ordered, key = { it.id }) { conversation ->
                 val header = chatHeader(conversation, viewerId, users, listings, requests)
                 val preview = messages[conversation.id].orEmpty().lastOrNull()
                 Card(onClick = { onOpen(conversation.id) }, modifier = Modifier.fillMaxWidth()) {

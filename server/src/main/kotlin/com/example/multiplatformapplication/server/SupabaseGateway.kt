@@ -439,7 +439,7 @@ class SupabaseGateway(
             http.get("$rest/conversations") {
                 parameter("select", CONVERSATION_COLUMNS)
                 parameter("or", "(buyer_id.eq.$userId,seller_id.eq.$userId)")
-                parameter("order", "created_at.asc")
+                parameter("order", "last_message_at.desc")
             }
         if (!response.status.isSuccess()) error("Could not load conversations (${response.status.value})")
         return response.body<List<ConversationRow>>().map { it.toConversation() }
