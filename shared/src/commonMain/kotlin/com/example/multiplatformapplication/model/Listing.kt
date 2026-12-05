@@ -23,7 +23,6 @@ data class Listing(
 
 @Serializable
 data class NewListing(
-    val ownerId: String,
     val title: String,
     val description: String,
     val category: ListingCategory,
@@ -33,4 +32,10 @@ data class NewListing(
     val author: String? = null,
     val releaseDate: String? = null,
     val accessCodeUsed: Boolean? = null,
+    val photoUrls: List<String> = emptyList(),
+)
+
+@Serializable
+data class ListingStatusUpdate(
+    val status: ListingStatus,
 )

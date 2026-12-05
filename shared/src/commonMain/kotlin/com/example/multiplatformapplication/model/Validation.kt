@@ -23,6 +23,38 @@ fun validateListing(listing: Listing): List<String> {
     return errors
 }
 
+private val DATE_PATTERN = Regex("""(\d{4})-(\d{2})-(\d{2})""")
+
+fun validateNewListing(listing: NewListing): List<String> {
+    val errors = mutableListOf<String>()
+    when {
+        listing.title.isBlank() -> errors += "Title is required."
+        listing.title.length > 100 -> errors += "Title must be 100 characters or fewer."
+    }
+    when {
+        listing.description.isBlank() -> errors += "Description is required."
+        listing.description.length > 2000 -> errors += "Description must be 2000 characters or fewer."
+    }
+    if (listing.priceCents <= 0) errors += "Price must be greater than zero."
+    if (listing.priceCents > 1_000_000) errors += "Price must be $10,000 or less."
+    if ((listing.courseCode?.length ?: 0) > 20) errors += "Course code must be 20 characters or fewer."
+    if ((listing.author?.length ?: 0) > 200) errors += "Author must be 200 characters or fewer."
+    listing.releaseDate?.let { date ->
+        val parts = DATE_PATTERN.matchEntire(date)?.destructured
+        val valid = parts != null && parts.component2().toInt() in 1..12 && parts.component3().toInt() in 1..31
+        if (!valid) errors += "Release date must look like 2024-01-01."
+    }
+    if (listing.photoUrls.size > 5) errors += "A listing can have at most five photos."
+    if (listing.photoUrls.any { !it.startsWith("https://") && !it.startsWith("http://") }) {
+        errors += "Photo links must start with http:// or https://."
+    }
+    val hasBookDetails = listing.author != null || listing.releaseDate != null || listing.accessCodeUsed != null
+    if (listing.category != ListingCategory.TEXTBOOKS && hasBookDetails) {
+        errors += "Author, release date, and access code apply only to textbooks."
+    }
+    return errors
+}
+
 fun validateRequest(request: Request): List<String> {
     val errors = mutableListOf<String>()
     if (request.title.isBlank()) errors += "Title is required."

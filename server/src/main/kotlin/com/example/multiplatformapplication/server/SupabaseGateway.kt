@@ -173,23 +173,95 @@ class SupabaseGateway(
     }
 
     override suspend fun listings(): List<Listing> {
-        val rows: List<ListingRow> =
-            http
-                .get("$rest/listings") {
-                    parameter("select", LISTING_COLUMNS)
-                }.body()
-        return rows.map { it.toListing() }
+        val response =
+            http.get("$rest/listings") {
+                parameter("select", LISTING_COLUMNS)
+                parameter("status", "neq.DELETED")
+                parameter("order", "created_at.desc")
+            }
+        if (!response.status.isSuccess()) error("Could not load listings (${response.status.value})")
+        return response.body<List<ListingRow>>().map { it.toListing() }
     }
 
-    override suspend fun createListing(listing: NewListing): Listing {
-        val rows: List<ListingRow> =
-            http
-                .post("$rest/listings") {
-                    header("Prefer", "return=representation")
-                    contentType(ContentType.Application.Json)
-                    setBody(listing.toInsert())
-                }.body()
-        return rows.first().toListing()
+    override suspend fun createListing(
+        ownerId: String,
+        listing: NewListing,
+    ): Listing {
+        val response =
+            http.post("$rest/listings") {
+                parameter("select", "id")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(listing.toInsert(ownerId))
+            }
+        if (!response.status.isSuccess()) error("Could not create listing (${response.status.value})")
+        val id = response.body<List<JsonObject>>().first()["id"]!!.toString().trim('"')
+        savePhotos(id, listing.photoUrls)
+        return listing(id) ?: error("Could not load the new listing")
+    }
+
+
+    override suspend fun updateListing(
+        id: String,
+        listing: NewListing,
+    ): Listing? {
+        val found =
+            patchListing(
+                id,
+                buildJsonObject {
+                    put("title", listing.title)
+                    put("description", listing.description)
+                    put("category", listing.category.name)
+                    put("condition", listing.condition.name)
+                    put("price_cents", listing.priceCents)
+                    put("course_code", listing.courseCode)
+                    put("author", listing.author)
+                    put("release_date", listing.releaseDate)
+                    put("access_code_used", listing.accessCodeUsed)
+                },
+            )
+        if (!found) return null
+        http.delete("$rest/listing_photos") { parameter("listing_id", "eq.$id") }.let {
+            it.bodyAsText()
+            if (!it.status.isSuccess()) error("Could not clear listing photos (${it.status.value})")
+        }
+        savePhotos(id, listing.photoUrls)
+        return listing(id)
+    }
+
+    override suspend fun setListingStatus(
+        id: String,
+        status: ListingStatus,
+    ): Listing? = if (patchListing(id, buildJsonObject { put("status", status.name) })) listing(id) else null
+
+    private suspend fun patchListing(
+        id: String,
+        fields: JsonObject,
+    ): Boolean {
+        val response =
+            http.patch("$rest/listings") {
+                parameter("id", "eq.$id")
+                parameter("select", "id")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(JsonObject(fields + ("updated_at" to JsonPrimitive(Instant.now().toString()))))
+            }
+        if (!response.status.isSuccess()) error("Could not update listing (${response.status.value})")
+        return response.body<List<JsonObject>>().isNotEmpty()
+    }
+
+    private suspend fun savePhotos(
+        listingId: String,
+        urls: List<String>,
+    ) {
+        if (urls.isEmpty()) return
+        val response =
+            http.post("$rest/listing_photos") {
+                contentType(ContentType.Application.Json)
+                setBody(urls.mapIndexed { index, url -> PhotoInsert(listingId, url, index + 1) })
+            }
+        response.bodyAsText()
+        if (!response.status.isSuccess()) error("Could not save listing photos (${response.status.value})")
     }
 
     override suspend fun requests(): List<Request> {
@@ -448,8 +520,8 @@ private const val PUBLIC_USER_COLUMNS =
 private const val CREDENTIAL_COLUMNS = "$PUBLIC_USER_COLUMNS,password_hash"
 
 private const val LISTING_COLUMNS =
-    "id,owner_id,title,description,category,condition,price_cents,course_code,author,release_date,access_code_used,status,created_at,updated_at"
-
+    "id,owner_id,title,description,category,condition,price_cents,course_code,author,release_date,access_code_used,status,created_at,updated_at," +
+            "listing_photos(url,position)"
 @Serializable
 private data class UserRow(
     val id: String,
@@ -597,6 +669,7 @@ private data class ListingRow(
     val status: ListingStatus,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
+    @SerialName("listing_photos") val photos: List<PhotoRow> = emptyList(),
 ) {
     fun toListing(): Listing =
         Listing(
@@ -614,10 +687,11 @@ private data class ListingRow(
             status = status,
             createdAt = Instant.parse(createdAt).toEpochMilli(),
             updatedAt = Instant.parse(updatedAt).toEpochMilli(),
+            photoUrls = photos.sortedBy { it.position }.map { it.url },
         )
 }
 
-private fun NewListing.toInsert(): ListingInsert =
+private fun NewListing.toInsert(ownerId: String): ListingInsert =
     ListingInsert(
         ownerId = ownerId,
         title = title,
@@ -630,6 +704,19 @@ private fun NewListing.toInsert(): ListingInsert =
         releaseDate = releaseDate,
         accessCodeUsed = accessCodeUsed,
     )
+
+@Serializable
+private data class PhotoRow(
+    val url: String,
+    val position: Int,
+)
+
+@Serializable
+private data class PhotoInsert(
+    @SerialName("listing_id") val listingId: String,
+    val url: String,
+    val position: Int,
+)
 
 private const val CONVERSATION_COLUMNS =
     "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at"

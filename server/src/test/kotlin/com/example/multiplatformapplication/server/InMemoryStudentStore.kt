@@ -19,14 +19,18 @@ class InMemoryStudentStore : StudentStore {
 
     override suspend fun users(): List<User> = synchronized(lock) { students.map { it.user } }
 
-    override suspend fun listings(): List<Listing> = synchronized(lock) { listings.toList() }
+    override suspend fun listings(): List<Listing> =
+        synchronized(lock) { listings.filter { it.status != ListingStatus.DELETED }.sortedByDescending { it.createdAt } }
 
-    override suspend fun createListing(listing: NewListing): Listing {
+    override suspend fun createListing(
+        ownerId: String,
+        listing: NewListing,
+    ): Listing {
         val now = System.currentTimeMillis()
         val created =
             Listing(
                 id = UUID.randomUUID().toString(),
-                ownerId = listing.ownerId,
+                ownerId = ownerId,
                 title = listing.title,
                 description = listing.description,
                 category = listing.category,
@@ -36,6 +40,7 @@ class InMemoryStudentStore : StudentStore {
                 author = listing.author,
                 releaseDate = listing.releaseDate,
                 accessCodeUsed = listing.accessCodeUsed,
+                photoUrls = listing.photoUrls,
                 status = ListingStatus.ACTIVE,
                 createdAt = now,
                 updatedAt = now,
@@ -46,15 +51,40 @@ class InMemoryStudentStore : StudentStore {
 
     override suspend fun listing(id: String): Listing? = synchronized(lock) { listings.find { it.id == id } }
 
-    fun setListingStatus(
+    override suspend fun updateListing(
+        id: String,
+        listing: NewListing,
+    ): Listing? =
+        changeListing(id) {
+            it.copy(
+                title = listing.title,
+                description = listing.description,
+                category = listing.category,
+                condition = listing.condition,
+                priceCents = listing.priceCents,
+                courseCode = listing.courseCode,
+                author = listing.author,
+                releaseDate = listing.releaseDate,
+                accessCodeUsed = listing.accessCodeUsed,
+                photoUrls = listing.photoUrls,
+            )
+        }
+
+
+    override suspend fun setListingStatus(
         id: String,
         status: ListingStatus,
-    ) {
+    ): Listing? = changeListing(id) { it.copy(status = status) }
+
+    private fun changeListing(
+        id: String,
+        edit: (Listing) -> Listing,
+    ): Listing? =
         synchronized(lock) {
             val index = listings.indexOfFirst { it.id == id }
-            if (index >= 0) listings[index] = listings[index].copy(status = status, updatedAt = System.currentTimeMillis())
+            if (index < 0) return null
+            edit(listings[index]).copy(updatedAt = System.currentTimeMillis()).also { listings[index] = it }
         }
-    }
 
     private val requestRows = mutableListOf<Request>()
 

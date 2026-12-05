@@ -8,6 +8,7 @@ import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.ListingStatus
 
 data class StoredStudent(
     val user: User,
@@ -39,9 +40,22 @@ interface StudentStore {
 
     suspend fun listings(): List<Listing>
 
-    suspend fun createListing(listing: NewListing): Listing
+    suspend fun createListing(
+        ownerId: String,
+        listing: NewListing,
+    ): Listing
 
     suspend fun listing(id: String): Listing?
+
+    suspend fun updateListing(
+        id: String,
+        listing: NewListing,
+    ): Listing?
+
+    suspend fun setListingStatus(
+        id: String,
+        status: ListingStatus,
+    ): Listing?
 
     suspend fun openConversation(
         listingId: String?,

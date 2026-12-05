@@ -70,6 +70,7 @@ fun Application.module(
         authenticate("student") {
             passwordRoute(store, hasher)
             requestRoutes(store, clock)
+            listingRoutes(store)
             conversationRoutes(store, clock, hub)
             logoutRoute(store)
             get("/me") {
