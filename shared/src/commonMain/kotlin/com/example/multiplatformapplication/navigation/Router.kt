@@ -153,6 +153,7 @@ fun Router() {
                                 LaunchedEffect(Unit) {
                                     chat.refresh()
                                     listings.refresh()
+                                    requests.refresh()
                                 }
                                 ChatScreen(
                                     conversations = chat.conversations,
@@ -167,6 +168,10 @@ fun Router() {
                             }
                         }
                         entry<ChatThreadScreenKey> { key ->
+                            LaunchedEffect(key.conversationId) {
+                                listings.refresh()
+                                requests.refresh()
+                            }
                             DisposableEffect(key.conversationId) {
                                 chat.open(key.conversationId)
                                 onDispose { chat.close(key.conversationId) }

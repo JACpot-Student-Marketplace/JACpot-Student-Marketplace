@@ -47,8 +47,10 @@ fun ListingDetailsDialog(
     onEdit: (() -> Unit)? = null,
     opening: Boolean = false,
     error: String? = null,
+    canMessage: Boolean = true,
 ) {
     var confirmDelete by rememberSaveable(listing.id) { mutableStateOf(false) }
+    val showMessage = !isOwner && canMessage
 
     if (confirmDelete) {
         AlertDialog(
@@ -67,6 +69,7 @@ fun ListingDetailsDialog(
                     listing = listing,
                     isOwner = isOwner,
                     chatReady = onMessageSeller != null,
+                    canMessage = canMessage,
                     error = error,
                     onEdit = onEdit,
                     onMarkSold = onMarkSold,
@@ -74,21 +77,21 @@ fun ListingDetailsDialog(
                 )
             },
             confirmButton = {
-                if (isOwner) {
-                    JACpotButton("Close", onClick = onDismiss, style = ButtonStyle.Text)
-                } else {
+                if (showMessage) {
                     JACpotButton(
                         "Message seller",
                         onClick = { onMessageSeller?.invoke() },
                         enabled = onMessageSeller != null && !opening,
                     )
+                } else {
+                    JACpotButton("Close", onClick = onDismiss, style = ButtonStyle.Text)
                 }
             },
             dismissButton =
-                if (isOwner) {
-                    null
-                } else {
+                if (showMessage) {
                     { JACpotButton("Close", onClick = onDismiss, style = ButtonStyle.Text) }
+                } else {
+                    null
                 },
         )
     }
@@ -121,6 +124,7 @@ private fun ListingInformation(
     listing: Listing,
     isOwner: Boolean,
     chatReady: Boolean,
+    canMessage: Boolean,
     error: String?,
     onEdit: (() -> Unit)?,
     onMarkSold: () -> Unit,
@@ -188,7 +192,7 @@ private fun ListingInformation(
                     JACpotButton("Delete", onClick = onRequestDelete, style = ButtonStyle.Danger)
                 }
             }
-        } else if (!chatReady) {
+        } else if (canMessage && !chatReady) {
             Text(
                 "Messaging the seller opens here once chat is ready.",
                 style = MaterialTheme.typography.labelMedium,

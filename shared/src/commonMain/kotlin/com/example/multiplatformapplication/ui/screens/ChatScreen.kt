@@ -1,5 +1,6 @@
 package com.example.multiplatformapplication.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,8 +44,14 @@ import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.formatTimeAgo
 import com.example.multiplatformapplication.model.validateMessage
+import com.example.multiplatformapplication.navigation.EditRequestScreenKey
+import com.example.multiplatformapplication.navigation.LocalNavigator
+import com.example.multiplatformapplication.state.LocalListings
+import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotTextField
+import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
+import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
 import kotlin.time.Clock
 
 @Composable
@@ -132,9 +139,16 @@ fun ChatThreadScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val navigator = LocalNavigator.current
+    val listingState = LocalListings.current
+    val requestState = LocalRequests.current
     val now = remember { Clock.System.now().toEpochMilliseconds() }
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    var showItem by remember { mutableStateOf(false) }
+    val listing = conversation?.listingId?.let { id -> listings.firstOrNull { it.id == id } }
+    val requestItem = conversation?.requestId?.let { id -> requests.firstOrNull { it.id == id } }
+    val linked = listing != null || requestItem != null
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
@@ -155,6 +169,8 @@ fun ChatThreadScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         header.itemTitle,
+                        modifier = if (linked) Modifier.clickable { showItem = true } else Modifier,
+                        color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -212,6 +228,48 @@ fun ChatThreadScreen(
                 onClick = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
             )
         }
+    }
+    if (showItem && listing != null) {
+        ListingDetailsDialog(
+            listing = listing,
+            seller = listingState.seller(listing),
+            isOwner = listingState.isOwner(listing),
+            onDismiss = { showItem = false },
+            onMarkSold = {
+                listingState.markSold(listing.id)
+                showItem = false
+            },
+            onDelete = {
+                listingState.deleteListing(listing.id)
+                showItem = false
+            },
+            canMessage = false,
+        )
+    }
+    if (showItem && requestItem != null) {
+        RequestDetailsDialog(
+            request = requestItem,
+            now = now,
+            onDismiss = { showItem = false },
+            isOwner = requestItem.ownerId == viewerId,
+            onEdit = {
+                showItem = false
+                navigator.navigate(EditRequestScreenKey(requestItem.id))
+            },
+            onClose = {
+                requestState.close(requestItem.id)
+                showItem = false
+            },
+            onMarkFulfilled = {
+                requestState.markFulfilled(requestItem.id)
+                showItem = false
+            },
+            onDelete = {
+                requestState.delete(requestItem.id)
+                showItem = false
+            },
+            canMessage = false,
+        )
     }
 }
 
