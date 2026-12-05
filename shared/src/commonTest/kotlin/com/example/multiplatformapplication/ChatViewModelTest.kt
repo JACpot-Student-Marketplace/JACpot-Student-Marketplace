@@ -4,6 +4,7 @@ import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.api.ConversationApi
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.state.ChatViewModel
@@ -132,6 +133,8 @@ private class FakeConversationApi : ConversationApi {
     override suspend fun users(): List<User> = emptyList()
 
     override suspend fun conversations(): List<Conversation> = emptyList()
+
+    override suspend fun openConversation(request: NewConversation): Conversation = error("Not used")
 
     override suspend fun messages(conversationId: String): List<Message> {
         historyLoads += 1

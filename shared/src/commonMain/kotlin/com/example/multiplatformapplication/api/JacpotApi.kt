@@ -120,7 +120,7 @@ class JacpotApi(
         http.delete("/requests/$id").requireSuccess()
     }
 
-    suspend fun openConversation(request: NewConversation): Conversation =
+    override suspend fun openConversation(request: NewConversation): Conversation =
         http
             .post("/conversations") {
                 contentType(ContentType.Application.Json)
