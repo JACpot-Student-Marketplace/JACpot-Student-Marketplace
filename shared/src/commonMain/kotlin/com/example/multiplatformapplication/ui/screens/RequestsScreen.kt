@@ -22,7 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.navigation.ChatThreadScreenKey
+import com.example.multiplatformapplication.navigation.LocalNavigator
+import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.queryRequests
 import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.EmptyFeed
@@ -45,6 +49,8 @@ fun RequestsScreen(
     onDelete: (Request) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val navigator = LocalNavigator.current
+    val chat = LocalChat.current
     var query by rememberSaveable { mutableStateOf("") }
     // Read once so every card counts from the same moment while the screen is open.
     val now = remember { Clock.System.now().toEpochMilliseconds() }
@@ -130,6 +136,14 @@ fun RequestsScreen(
             onClose = { done(onClose) },
             onMarkFulfilled = { done(onMarkFulfilled) },
             onDelete = { done(onDelete) },
+            onContact = {
+                chat.start(NewConversation(requestId = request.id)) { conversation ->
+                    openRequestId = null
+                    navigator.navigate(ChatThreadScreenKey(conversation.id))
+                }
+            },
+            opening = chat.opening,
+            error = if (request.ownerId == currentUserId) null else chat.error,
         )
     }
 }
