@@ -144,6 +144,9 @@ fun MarketplaceScreen(modifier: Modifier = Modifier) {
                             JACpotButton("Reset filters", onClick = resetFilters, style = ButtonStyle.Text)
                         }
                     }
+                    listings.error?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             if (active.isEmpty()) {

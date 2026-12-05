@@ -95,7 +95,7 @@ private enum class ListingCall { Get, Post, Put, Delete }
 
 private const val TEXTBOOK =
     """{"title":"Calc 8e","description":"Some notes inside","category":"TEXTBOOKS","condition":"GOOD","priceCents":4500,""" +
-            """"author":"Stewart","releaseDate":"2020-01-01","accessCodeUsed":true,"photoUrls":["https://a.test/1.jpg","https://a.test/2.jpg"]}"""
+        """"author":"Stewart","releaseDate":"2020-01-01","accessCodeUsed":true,"photoUrls":["https://a.test/1.jpg","https://a.test/2.jpg"]}"""
 
 private const val CLOTHING =
     """{"title":"JAC hoodie","description":"Size M","category":"CLOTHING","condition":"LIKE_NEW","priceCents":2000,"photoUrls":[]}"""

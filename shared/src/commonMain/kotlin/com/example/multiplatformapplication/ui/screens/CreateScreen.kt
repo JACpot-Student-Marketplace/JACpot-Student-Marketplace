@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.ListingCategory
+import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.label
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.state.LocalListings
@@ -187,26 +188,29 @@ fun CreateSellItemForm(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        listings.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+
         JACpotButton(
             text = "Post listing",
             onClick = {
                 submitted = true
                 if (!check().any) {
-                    // The ViewModel sets the id, owner and timestamps.
-                    listings.addListing(
-                        title = title.trim(),
-                        description = description.trim(),
-                        category = ListingCategory.entries.first { it.label == selectedCategory },
-                        condition = ItemCondition.entries.first { it.label == selectedCondition },
-                        priceCents = requireNotNull(parseBudgetCents(price)),
-                        courseCode = courseCode.trim().ifBlank { null },
-                        // Book fields are saved only for textbooks, even if typed before switching category.
-                        author = author.trim().ifBlank { null }.takeIf { isTextbook },
-                        releaseDate = releaseYear?.let { "$it-01-01" }.takeIf { isTextbook },
-                        accessCodeUsed = accessCodeUsed.takeIf { isTextbook },
-                        photoUrls = parsePhotoUrls(photos),
+                    // CHANGED: the server sets the id, owner and timestamps; we leave only after it saves.
+                    listings.create(
+                        NewListing(
+                            title = title.trim(),
+                            description = description.trim(),
+                            category = ListingCategory.entries.first { it.label == selectedCategory },
+                            condition = ItemCondition.entries.first { it.label == selectedCondition },
+                            priceCents = requireNotNull(parseBudgetCents(price)),
+                            courseCode = courseCode.trim().ifBlank { null },
+                            author = author.trim().ifBlank { null }.takeIf { isTextbook },
+                            releaseDate = releaseYear?.let { "$it-01-01" }.takeIf { isTextbook },
+                            accessCodeUsed = accessCodeUsed.takeIf { isTextbook },
+                            photoUrls = parsePhotoUrls(photos),
+                        ),
+                        onDone = onCreated,
                     )
-                    onCreated()
                 }
             },
             modifier = Modifier.fillMaxWidth(),

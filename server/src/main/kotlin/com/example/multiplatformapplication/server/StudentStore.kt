@@ -2,13 +2,13 @@ package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
+import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewRequest
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
-import com.example.multiplatformapplication.model.ListingStatus
 
 data class StoredStudent(
     val user: User,

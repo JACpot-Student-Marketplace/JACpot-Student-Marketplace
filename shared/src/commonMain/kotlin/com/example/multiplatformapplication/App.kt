@@ -24,8 +24,8 @@ import com.example.multiplatformapplication.ui.theme.JACpotTheme
 @Composable
 @Preview
 fun App() {
-    val listings = viewModel { ListingsViewModel() }
     val auth = remember { AuthController(createSessionStore()) }
+    val listings = viewModel { ListingsViewModel(auth.api, currentUserId = { auth.session?.user?.id }) }
     val requests = viewModel { RequestsViewModel(auth.api) }
     val chat = viewModel { ChatViewModel(auth.api) }
     JACpotTheme {

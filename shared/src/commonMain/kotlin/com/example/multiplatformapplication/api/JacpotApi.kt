@@ -5,6 +5,8 @@ import com.example.multiplatformapplication.model.AuthResponse
 import com.example.multiplatformapplication.model.ChangePasswordRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
+import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.ListingStatusUpdate
 import com.example.multiplatformapplication.model.LoginRequest
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewConversation
@@ -48,17 +50,42 @@ class ApiException(
 class JacpotApi(
     private val http: HttpClient,
     private val token: () -> String? = { null },
-) : ConversationApi {
+) : ConversationApi,
+    ListingApi {
     override suspend fun users(): List<User> = http.get("/users").bodyOrThrow()
 
-    suspend fun listings(): List<Listing> = http.get("/listings").bodyOrThrow()
+    override suspend fun listings(): List<Listing> = http.get("/listings").bodyOrThrow()
 
-    suspend fun createListing(listing: NewListing): Listing =
+    override suspend fun createListing(listing: NewListing): Listing =
         http
             .post("/listings") {
                 contentType(ContentType.Application.Json)
                 setBody(listing)
             }.bodyOrThrow()
+
+    override suspend fun updateListing(
+        id: String,
+        listing: NewListing,
+    ): Listing =
+        http
+            .put("/listings/$id") {
+                contentType(ContentType.Application.Json)
+                setBody(listing)
+            }.bodyOrThrow()
+
+    override suspend fun setListingStatus(
+        id: String,
+        status: ListingStatus,
+    ): Listing =
+        http
+            .put("/listings/$id/status") {
+                contentType(ContentType.Application.Json)
+                setBody(ListingStatusUpdate(status))
+            }.bodyOrThrow()
+
+    override suspend fun deleteListing(id: String) {
+        http.delete("/listings/$id").requireSuccess()
+    }
 
     suspend fun requests(): List<Request> = http.get("/requests").bodyOrThrow()
 

@@ -1,123 +1,133 @@
 package com.example.multiplatformapplication
 
-import com.example.multiplatformapplication.data.mockListings
+import com.example.multiplatformapplication.api.ApiException
+import com.example.multiplatformapplication.api.ListingApi
 import com.example.multiplatformapplication.model.ItemCondition
+import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.state.ListingsViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ListingsViewModelTest {
-    private val fixedNow = 1_000_000L
-
     @Test
-    fun testInitialListingsAndActiveFilter() {
-        val seed = mockListings(fixedNow)
-        val viewModel = ListingsViewModel(currentUserId = "user-jaden", seed = seed)
+    fun refreshLoadsListingsSellersAndOwnership() =
+        runTest {
+            val api = FakeListingApi(listOf(row("1", "ada", createdAt = 1), row("2", "bob", status = ListingStatus.SOLD)))
+            val viewModel = ListingsViewModel(api, { "ada" }, this)
+            viewModel.refresh()
+            advanceUntilIdle()
 
-        // Seed has 9 total listings, but mock-9 is SOLD, so activeListings should exclude it.
-        assertEquals(9, viewModel.listings.size)
-
-        val active = viewModel.activeListings
-        // Verify that the sold listing (mock-9) is filtered out
-        assertFalse(active.any { it.status == ListingStatus.SOLD })
-        // Verify they are sorted by createdAt descending
-        for (i in 0 until active.size - 1) {
-            assertTrue(active[i].createdAt >= active[i + 1].createdAt)
+            assertEquals(listOf("1"), viewModel.activeListings.map { it.id })
+            val mine = viewModel.findListing("1")!!
+            assertEquals("Ada", viewModel.seller(mine)?.firstName)
+            assertTrue(viewModel.isOwner(mine))
+            assertFalse(viewModel.isOwner(viewModel.findListing("2")!!))
         }
-    }
 
     @Test
-    fun testFindListing() {
-        val viewModel = ListingsViewModel(seed = mockListings(fixedNow))
+    fun createMarkSoldAndDeleteFollowTheServer() =
+        runTest {
+            val api = FakeListingApi(listOf(row("1", "ada")))
+            val viewModel = ListingsViewModel(api, { "ada" }, this)
+            viewModel.refresh()
+            var done = false
+            viewModel.create(NEW) { done = true }
+            advanceUntilIdle()
+            assertTrue(done)
+            assertEquals("Hoodie", viewModel.findListing("new")?.title)
 
-        val found = viewModel.findListing("mock-1")
-        assertNotNull(found)
-        assertEquals("Calculus Textbook", found.title)
+            viewModel.markSold("1")
+            advanceUntilIdle()
+            assertEquals(ListingStatus.SOLD, viewModel.findListing("1")?.status)
+            assertFalse(viewModel.activeListings.any { it.id == "1" })
 
-        val notFound = viewModel.findListing("non-existent-id")
-        assertNull(notFound)
-    }
-
-    @Test
-    fun testOwnershipAndSeller() {
-        val seed = mockListings(fixedNow)
-        val viewModel = ListingsViewModel(currentUserId = "user-jaden", seed = seed)
-
-        val jadenListing = viewModel.findListing("mock-4") // owned by user-jaden
-        val lucaListing = viewModel.findListing("mock-1") // owned by user-luca
-
-        assertNotNull(jadenListing)
-        assertTrue(viewModel.isOwner(jadenListing))
-        val sellerJaden = viewModel.seller(jadenListing)
-        assertNotNull(sellerJaden)
-        assertEquals("Jaden", sellerJaden.firstName)
-
-        assertNotNull(lucaListing)
-        assertFalse(viewModel.isOwner(lucaListing))
-        val sellerLuca = viewModel.seller(lucaListing)
-        assertNotNull(sellerLuca)
-        assertEquals("Luca", sellerLuca.firstName)
-    }
+            viewModel.deleteListing("new")
+            advanceUntilIdle()
+            assertNull(viewModel.findListing("new"))
+        }
 
     @Test
-    fun testAddListing() {
-        val viewModel = ListingsViewModel(currentUserId = "user-jaden", seed = emptyList())
-        assertEquals(0, viewModel.listings.size)
+    fun aServerRefusalShowsItsMessageAndKeepsTheList() =
+        runTest {
+            val api = FakeListingApi(listOf(row("1", "bob")))
+            val viewModel = ListingsViewModel(api, { "ada" }, this)
+            viewModel.refresh()
+            advanceUntilIdle()
+            api.failWith = "Only the owner can change this listing."
+            viewModel.deleteListing("1")
+            advanceUntilIdle()
+            assertEquals("Only the owner can change this listing.", viewModel.error)
+            assertEquals(ListingStatus.ACTIVE, viewModel.findListing("1")?.status)
+        }
+}
 
-        val newListing =
-            viewModel.addListing(
-                title = "TI-84 Calculator",
-                description = "Graphing calculator in great shape.",
-                category = ListingCategory.SUPPLIES,
-                condition = ItemCondition.GOOD,
-                priceCents = 5000,
-                courseCode = "201-NYA-05",
-            )
+private val NEW =
+    NewListing(
+        title = "Hoodie",
+        description = "Size M",
+        category = ListingCategory.CLOTHING,
+        condition = ItemCondition.GOOD,
+        priceCents = 2000,
+    )
 
-        assertEquals(1, viewModel.listings.size)
-        assertEquals("local-1", newListing.id)
-        assertEquals("user-jaden", newListing.ownerId)
-        assertEquals("TI-84 Calculator", newListing.title)
-        assertEquals(ListingStatus.ACTIVE, newListing.status)
+private fun row(
+    id: String,
+    ownerId: String,
+    status: ListingStatus = ListingStatus.ACTIVE,
+    createdAt: Long = 0,
+    title: String = "Item $id",
+) = Listing(
+    id = id,
+    ownerId = ownerId,
+    title = title,
+    description = "d",
+    category = ListingCategory.OTHER,
+    condition = ItemCondition.GOOD,
+    priceCents = 1000,
+    status = status,
+    createdAt = createdAt,
+    updatedAt = createdAt,
+)
 
-        // Ensure activeListings reflects the addition
-        assertEquals(1, viewModel.activeListings.size)
-    }
+private class FakeListingApi(
+    var rows: List<Listing>,
+) : ListingApi {
+    var failWith: String? = null
 
-    @Test
-    fun testMarkSold() {
-        val seed = mockListings(fixedNow)
-        val viewModel = ListingsViewModel(currentUserId = "user-jaden", seed = seed)
+    override suspend fun users() =
+        listOf("ada" to "Ada", "bob" to "Bob").map { (id, name) ->
+            User(id = id, firstName = name, lastName = "L", email = "$id@johnabbottcollege.net", createdAt = 0)
+        }
 
-        // mock-4 is owned by "user-jaden"
-        val listingId = "mock-4"
-        assertEquals(ListingStatus.ACTIVE, viewModel.findListing(listingId)?.status)
+    override suspend fun listings() = guard { rows }
 
-        viewModel.markSold(listingId)
+    override suspend fun createListing(listing: NewListing) = guard { row("new", "ada", title = listing.title) }
 
-        assertEquals(ListingStatus.SOLD, viewModel.findListing(listingId)?.status)
-        // Should no longer appear in active listings
-        assertFalse(viewModel.activeListings.any { it.id == listingId })
-    }
+    override suspend fun updateListing(
+        id: String,
+        listing: NewListing,
+    ) = guard { rows.first { it.id == id }.copy(title = listing.title) }
 
-    @Test
-    fun testDeleteListingOnlyByOwner() {
-        val seed = mockListings(fixedNow)
-        // Current user is "user-jaden"
-        val viewModel = ListingsViewModel(currentUserId = "user-jaden", seed = seed)
+    override suspend fun setListingStatus(
+        id: String,
+        status: ListingStatus,
+    ) = guard { rows.first { it.id == id }.copy(status = status) }
 
-        // Try to delete "mock-1" which belongs to "user-luca" -> should fail/do nothing
-        viewModel.deleteListing("mock-1")
-        assertEquals(ListingStatus.ACTIVE, viewModel.findListing("mock-1")?.status)
+    override suspend fun deleteListing(id: String) = guard { }
 
-        // Delete "mock-4" which belongs to "user-jaden" -> should succeed
-        viewModel.deleteListing("mock-4")
-        assertEquals(ListingStatus.DELETED, viewModel.findListing("mock-4")?.status)
+    private fun <T> guard(block: () -> T): T {
+        failWith?.let { throw ApiException(it) }
+        return block()
     }
 }

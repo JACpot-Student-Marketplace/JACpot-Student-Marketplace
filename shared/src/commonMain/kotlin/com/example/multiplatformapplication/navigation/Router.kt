@@ -128,7 +128,10 @@ fun Router() {
                         entry<LoginScreenKey> { LoginScreen() }
                         entry<HomeScreenKey> { Shell(HomeScreenKey, navigator) { PlaceholderScreen("Home") } }
                         entry<MarketplaceScreenKey> {
-                            Shell(MarketplaceScreenKey, navigator) { MarketplaceScreen() }
+                            Shell(MarketplaceScreenKey, navigator) {
+                                LaunchedEffect(Unit) { listings.refresh() }
+                                MarketplaceScreen()
+                            }
                         }
                         entry<RequestsScreenKey> {
                             Shell(RequestsScreenKey, navigator) {
@@ -147,7 +150,10 @@ fun Router() {
                         }
                         entry<ChatScreenKey> {
                             Shell(ChatScreenKey, navigator) {
-                                LaunchedEffect(Unit) { chat.refresh() }
+                                LaunchedEffect(Unit) {
+                                    chat.refresh()
+                                    listings.refresh()
+                                }
                                 ChatScreen(
                                     conversations = chat.conversations,
                                     messages = chat.messages,

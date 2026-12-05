@@ -195,11 +195,15 @@ class SupabaseGateway(
                 setBody(listing.toInsert(ownerId))
             }
         if (!response.status.isSuccess()) error("Could not create listing (${response.status.value})")
-        val id = response.body<List<JsonObject>>().first()["id"]!!.toString().trim('"')
+        val id =
+            response
+                .body<List<JsonObject>>()
+                .first()["id"]!!
+                .toString()
+                .trim('"')
         savePhotos(id, listing.photoUrls)
         return listing(id) ?: error("Could not load the new listing")
     }
-
 
     override suspend fun updateListing(
         id: String,
@@ -520,8 +524,10 @@ private const val PUBLIC_USER_COLUMNS =
 private const val CREDENTIAL_COLUMNS = "$PUBLIC_USER_COLUMNS,password_hash"
 
 private const val LISTING_COLUMNS =
-    "id,owner_id,title,description,category,condition,price_cents,course_code,author,release_date,access_code_used,status,created_at,updated_at," +
-            "listing_photos(url,position)"
+    "id,owner_id,title,description,category,condition,price_cents," +
+        "course_code,author,release_date,access_code_used," +
+        "status,created_at,updated_at,listing_photos(url,position)"
+
 @Serializable
 private data class UserRow(
     val id: String,

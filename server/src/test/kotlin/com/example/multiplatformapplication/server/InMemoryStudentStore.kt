@@ -70,7 +70,6 @@ class InMemoryStudentStore : StudentStore {
             )
         }
 
-
     override suspend fun setListingStatus(
         id: String,
         status: ListingStatus,
