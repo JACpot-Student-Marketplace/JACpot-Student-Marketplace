@@ -115,6 +115,56 @@ class ChatViewModelTest {
             assertFalse(subscribed)
             assertTrue(viewModel.messages["c"].isNullOrEmpty())
         }
+
+    @Test
+    fun startStoresTheConversationAndReportsIt() =
+        runTest {
+            val api = FakeConversationApi()
+            api.opened = conversation("c1", listingId = "listing-1")
+            api.directory = listOf(User("seller", "Ada", "Lovelace", "ada@johnabbottcollege.net", createdAt = 1L))
+            val viewModel = ChatViewModel(api, this)
+            val opened = mutableListOf<String>()
+            viewModel.start(NewConversation(listingId = "listing-1")) { opened += it.id }
+            advanceUntilIdle()
+            assertEquals(listOf("c1"), opened)
+            assertEquals(listOf("c1"), viewModel.conversations.map { it.id })
+            assertEquals("Ada", viewModel.users.single().firstName)
+            assertFalse(viewModel.opening)
+            assertNull(viewModel.error)
+        }
+
+    @Test
+    fun startReusesTheSameConversation() =
+        runTest {
+            val api = FakeConversationApi()
+            api.opened = conversation("c1", requestId = "request-1")
+            api.directory = listOf(User("seller", "Ada", "Lovelace", "ada@johnabbottcollege.net", createdAt = 1L))
+            val viewModel = ChatViewModel(api, this)
+            val opened = mutableListOf<String>()
+            viewModel.start(NewConversation(requestId = "request-1")) { opened += it.id }
+            advanceUntilIdle()
+            viewModel.start(NewConversation(requestId = "request-1")) { opened += it.id }
+            advanceUntilIdle()
+            assertEquals(listOf("c1", "c1"), opened)
+            assertEquals(listOf("c1"), viewModel.conversations.map { it.id })
+            assertEquals(2, api.openCalls)
+            assertEquals(1, api.userLoads)
+        }
+
+    @Test
+    fun aFailedStartSetsAnErrorAndDoesNotOpen() =
+        runTest {
+            val api = FakeConversationApi()
+            api.openError = ApiException("A conversation cannot be created from a sold or deleted listing.")
+            val viewModel = ChatViewModel(api, this)
+            var opened = false
+            viewModel.start(NewConversation(listingId = "listing-1")) { opened = true }
+            advanceUntilIdle()
+            assertFalse(opened)
+            assertTrue(viewModel.conversations.isEmpty())
+            assertEquals("A conversation cannot be created from a sold or deleted listing.", viewModel.error)
+            assertFalse(viewModel.opening)
+        }
 }
 
 private fun message(
@@ -123,18 +173,44 @@ private fun message(
     createdAt: Long,
 ) = Message(id, "c", "student", body, createdAt)
 
+private fun conversation(
+    id: String,
+    listingId: String? = null,
+    requestId: String? = null,
+) = Conversation(
+    id = id,
+    listingId = listingId,
+    requestId = requestId,
+    buyerId = "buyer",
+    sellerId = "seller",
+    createdAt = 1L,
+    lastMessageAt = 1L,
+)
+
 private class FakeConversationApi : ConversationApi {
     var history: List<Message> = emptyList()
     var historyError: Throwable? = null
     var historyLoads: Int = 0
     var live: Flow<Message> = flow { awaitCancellation() }
     val sentBodies = mutableListOf<String>()
+    var opened: Conversation = conversation("c")
+    var openError: Throwable? = null
+    var openCalls: Int = 0
+    var directory: List<User> = emptyList()
+    var userLoads: Int = 0
 
-    override suspend fun users(): List<User> = emptyList()
+    override suspend fun users(): List<User> {
+        userLoads += 1
+        return directory
+    }
 
     override suspend fun conversations(): List<Conversation> = emptyList()
 
-    override suspend fun openConversation(request: NewConversation): Conversation = error("Not used")
+    override suspend fun openConversation(request: NewConversation): Conversation {
+        openCalls += 1
+        openError?.let { throw it }
+        return opened
+    }
 
     override suspend fun messages(conversationId: String): List<Message> {
         historyLoads += 1

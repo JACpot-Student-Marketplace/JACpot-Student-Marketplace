@@ -67,9 +67,14 @@ class ConversationRouteTest {
             val requestId = createRequest(ada.token)
             val response = send(HttpCall.Post, "/conversations", bob.token, """{"requestId":"$requestId"}""")
             val conversation = Json.decodeFromString<Conversation>(response.bodyAsText())
+            assertEquals(HttpStatusCode.Created, response.status)
             assertEquals(ada.user.id, conversation.buyerId)
             assertEquals(bob.user.id, conversation.sellerId)
             assertEquals(requestId, conversation.requestId)
+
+            val again = send(HttpCall.Post, "/conversations", bob.token, """{"requestId":"$requestId"}""")
+            assertEquals(HttpStatusCode.OK, again.status)
+            assertEquals(conversation.id, Json.decodeFromString<Conversation>(again.bodyAsText()).id)
         }
 
     @Test
