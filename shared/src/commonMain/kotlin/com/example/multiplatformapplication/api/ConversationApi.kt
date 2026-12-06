@@ -2,6 +2,7 @@ package com.example.multiplatformapplication.api
 
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.User
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,8 @@ interface ConversationApi {
     suspend fun users(): List<User>
 
     suspend fun conversations(): List<Conversation>
+
+    suspend fun openConversation(request: NewConversation): Conversation
 
     suspend fun messages(conversationId: String): List<Message>
 

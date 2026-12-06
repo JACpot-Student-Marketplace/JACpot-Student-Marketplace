@@ -28,11 +28,14 @@ import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.label
+import com.example.multiplatformapplication.navigation.ChatThreadScreenKey
 import com.example.multiplatformapplication.navigation.CreateRequestScreenKey
 import com.example.multiplatformapplication.navigation.CreateScreenKey
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.state.ListingSort
+import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.queryListings
 import com.example.multiplatformapplication.ui.components.ButtonStyle
@@ -74,6 +77,7 @@ private val sampleListings =
 fun MarketplaceScreen(modifier: Modifier = Modifier) {
     val navigator = LocalNavigator.current
     val listings = LocalListings.current
+    val chat = LocalChat.current
     var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var conditionName by rememberSaveable { mutableStateOf<String?>(null) }
     var sortName by rememberSaveable { mutableStateOf(ListingSort.NEWEST.name) }
@@ -191,6 +195,14 @@ fun MarketplaceScreen(modifier: Modifier = Modifier) {
                 listings.deleteListing(openListing.id)
                 openListingId = null
             },
+            onMessageSeller = {
+                chat.start(NewConversation(listingId = openListing.id)) { conversation ->
+                    openListingId = null
+                    navigator.navigate(ChatThreadScreenKey(conversation.id))
+                }
+            },
+            opening = chat.opening,
+            error = if (listings.isOwner(openListing)) null else chat.error,
         )
     }
 }

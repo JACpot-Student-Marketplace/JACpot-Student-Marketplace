@@ -188,7 +188,9 @@ class InMemoryStudentStore : StudentStore {
 
     override suspend fun conversationsFor(userId: String): List<Conversation> =
         synchronized(lock) {
-            conversationRows.filter { it.buyerId == userId || it.sellerId == userId }
+            conversationRows
+                .filter { it.buyerId == userId || it.sellerId == userId }
+                .sortedByDescending { it.lastMessageAt }
         }
 
     override suspend fun conversation(id: String): Conversation? = synchronized(lock) { conversationRows.find { it.id == id } }
@@ -216,7 +218,11 @@ class InMemoryStudentStore : StudentStore {
                     createdAt = createdAt,
                 )
             messageRows += message
-            conversationRows[index] = conversationRows[index].copy(lastMessageAt = createdAt)
+            conversationRows[index] =
+                conversationRows[index].copy(
+                    lastMessageAt = createdAt,
+                    lastMessageBody = body,
+                )
             message
         }
 
