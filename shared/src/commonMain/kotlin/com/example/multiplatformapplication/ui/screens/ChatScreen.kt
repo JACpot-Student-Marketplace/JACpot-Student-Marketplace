@@ -95,7 +95,9 @@ fun ChatScreen(
         ) {
             items(ordered, key = { it.id }) { conversation ->
                 val header = chatHeader(conversation, viewerId, users, listings, requests)
-                val preview = messages[conversation.id].orEmpty().lastOrNull()
+                val loaded = messages[conversation.id].orEmpty().lastOrNull()
+                val previewText = loaded?.body ?: conversation.lastMessageBody
+                val previewAt = loaded?.createdAt ?: conversation.lastMessageAt
                 Card(onClick = { onOpen(conversation.id) }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(header.otherStudentName, style = MaterialTheme.typography.titleMedium)
@@ -106,15 +108,15 @@ fun ChatScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (preview != null) {
+                        if (previewText != null) {
                             Text(
-                                preview.body,
+                                previewText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                formatTimeAgo(preview.createdAt, now),
+                                formatTimeAgo(previewAt, now),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

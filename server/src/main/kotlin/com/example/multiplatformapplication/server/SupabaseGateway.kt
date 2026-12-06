@@ -488,9 +488,14 @@ class SupabaseGateway(
             http.patch("$rest/conversations") {
                 parameter("id", "eq.$conversationId")
                 contentType(ContentType.Application.Json)
-                setBody(buildJsonObject { put("last_message_at", createdAtText) })
+                setBody(
+                    buildJsonObject {
+                        put("last_message_at", createdAtText)
+                        put("last_message_body", body)
+                    },
+                )
             }
-        if (!stamp.status.isSuccess()) error("Could not update conversation time (${stamp.status.value})")
+        if (!stamp.status.isSuccess()) error("Could not update conversation (${stamp.status.value})")
         return saved
     }
 
@@ -725,7 +730,7 @@ private data class PhotoInsert(
 )
 
 private const val CONVERSATION_COLUMNS =
-    "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at"
+    "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at,last_message_body"
 
 private const val MESSAGE_COLUMNS =
     "id,conversation_id,sender_id,body,created_at"
@@ -749,6 +754,7 @@ private data class ConversationRow(
     @SerialName("seller_id") val sellerId: String,
     @SerialName("created_at") val createdAt: String,
     @SerialName("last_message_at") val lastMessageAt: String,
+    @SerialName("last_message_body") val lastMessageBody: String? = null,
 ) {
     fun toConversation(): Conversation =
         Conversation(
@@ -759,6 +765,7 @@ private data class ConversationRow(
             sellerId = sellerId,
             createdAt = Instant.parse(createdAt).toEpochMilli(),
             lastMessageAt = Instant.parse(lastMessageAt).toEpochMilli(),
+            lastMessageBody = lastMessageBody,
         )
 }
 

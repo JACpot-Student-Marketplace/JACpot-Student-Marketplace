@@ -218,7 +218,11 @@ class InMemoryStudentStore : StudentStore {
                     createdAt = createdAt,
                 )
             messageRows += message
-            conversationRows[index] = conversationRows[index].copy(lastMessageAt = createdAt)
+            conversationRows[index] =
+                conversationRows[index].copy(
+                    lastMessageAt = createdAt,
+                    lastMessageBody = body,
+                )
             message
         }
 

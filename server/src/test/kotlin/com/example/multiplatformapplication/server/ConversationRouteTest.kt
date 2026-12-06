@@ -102,7 +102,11 @@ class ConversationRouteTest {
             assertEquals(HttpStatusCode.OK, send(HttpCall.Get, "/conversations/${conversation.id}", ada.token).status)
             val loaded = send(HttpCall.Get, "/conversations/${conversation.id}/messages", ada.token)
             assertEquals(message.id, Json.decodeFromString<List<Message>>(loaded.bodyAsText()).single().id)
-            assertTrue(send(HttpCall.Get, "/conversations", ada.token).bodyAsText().contains(conversation.id))
+            val listed =
+                Json.decodeFromString<List<Conversation>>(
+                    send(HttpCall.Get, "/conversations", ada.token).bodyAsText(),
+                )
+            assertEquals("Is it still available?", listed.single { it.id == conversation.id }.lastMessageBody)
 
             assertEquals(HttpStatusCode.Forbidden, send(HttpCall.Get, "/conversations/${conversation.id}", cara.token).status)
             assertEquals(
