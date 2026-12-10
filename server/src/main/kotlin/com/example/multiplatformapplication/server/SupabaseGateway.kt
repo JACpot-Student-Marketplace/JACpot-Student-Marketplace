@@ -180,6 +180,22 @@ class SupabaseGateway(
         return response.body<List<UserRow>>().firstOrNull()?.toUser()
     }
 
+    override suspend fun updatePhoto(
+        userId: String,
+        photoUrl: String?,
+    ): User? {
+        val response =
+            http.patch("$rest/users") {
+                parameter("id", "eq.$userId")
+                parameter("select", PUBLIC_USER_COLUMNS)
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(PhotoUpdate(photoUrl))
+            }
+        if (!response.status.isSuccess()) error("Could not update photo (${response.status.value})")
+        return response.body<List<UserRow>>().firstOrNull()?.toUser()
+    }
+
     override suspend fun deleteSession(tokenHash: String) {
         val response =
             http.delete("$rest/sessions") {
@@ -617,6 +633,11 @@ private data class SessionRow(
 private data class NameUpdate(
     @SerialName("first_name") val firstName: String,
     @SerialName("last_name") val lastName: String,
+)
+
+@Serializable
+private data class PhotoUpdate(
+    @SerialName("profile_photo_url") val profilePhotoUrl: String?,
 )
 
 @Serializable

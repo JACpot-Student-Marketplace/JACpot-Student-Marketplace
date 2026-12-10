@@ -233,6 +233,29 @@ class AuthRouteTest {
         }
 
     @Test
+    fun updatePhotoSavesAndClears() =
+        authTest { store, _ ->
+            register()
+            val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
+            val set = putAuth("/me/photo", auth.token, """{"profilePhotoUrl":" https://example.com/ada.png "}""")
+            assertEquals(HttpStatusCode.OK, set.status)
+            assertEquals("https://example.com/ada.png", store.students.single().user.profilePhotoUrl)
+            val cleared = putAuth("/me/photo", auth.token, """{"profilePhotoUrl":""}""")
+            assertEquals(HttpStatusCode.OK, cleared.status)
+            assertEquals(null, store.students.single().user.profilePhotoUrl)
+        }
+
+    @Test
+    fun updatePhotoRejectsBadLinksAndAnonymous() =
+        authTest { store, _ ->
+            register()
+            val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
+            assertEquals(HttpStatusCode.BadRequest, putAuth("/me/photo", auth.token, """{"profilePhotoUrl":"javascript:alert(1)"}""").status)
+            assertEquals(null, store.students.single().user.profilePhotoUrl)
+            assertEquals(HttpStatusCode.Unauthorized, client.put("/me/photo").status)
+        }
+
+    @Test
     fun logoutRejectsTheOldToken() =
         authTest { _, _ ->
             register()
@@ -288,11 +311,14 @@ private suspend fun ApplicationTestBuilder.postAuth(
         setBody(json)
     }
 
-private suspend fun ApplicationTestBuilder.putMe(
+private suspend fun ApplicationTestBuilder.putMe(token: String, json: String) = putAuth("/me", token, json)
+
+private suspend fun ApplicationTestBuilder.putAuth(
+    path: String,
     token: String,
     json: String,
 ): HttpResponse =
-    client.put("/me") {
+    client.put(path) {
         header(HttpHeaders.Authorization, "Bearer $token")
         contentType(ContentType.Application.Json)
         setBody(json)

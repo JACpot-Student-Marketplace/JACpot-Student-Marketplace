@@ -6,6 +6,8 @@ import com.example.multiplatformapplication.model.ChangePasswordRequest
 import com.example.multiplatformapplication.model.LoginRequest
 import com.example.multiplatformapplication.model.RegisterRequest
 import com.example.multiplatformapplication.model.UpdateNameRequest
+import com.example.multiplatformapplication.model.UpdatePhotoRequest
+import com.example.multiplatformapplication.model.validatePhotoUrl
 import com.example.multiplatformapplication.model.validateEmail
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -119,6 +121,24 @@ fun Route.nameRoute(store: StudentStore) {
             return@put
         }
         val user = store.updateName(student.userId, firstName, lastName)
+        if (user == null) call.respond(HttpStatusCode.NotFound) else call.respond(user)
+    }
+}
+
+fun Route.photoRoute(store: StudentStore) {
+    put("/me/photo") {
+        val student = call.principal<StudentPrincipal>()
+        if (student == null) {
+            call.respond(HttpStatusCode.Unauthorized)
+            return@put
+        }
+        val url = call.receive<UpdatePhotoRequest>().profilePhotoUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val problem = url?.let(::validatePhotoUrl)
+        if (problem != null) {
+            call.respond(HttpStatusCode.BadRequest, ApiError(problem))
+            return@put
+        }
+        val user = store.updatePhoto(student.userId, url)
         if (user == null) call.respond(HttpStatusCode.NotFound) else call.respond(user)
     }
 }

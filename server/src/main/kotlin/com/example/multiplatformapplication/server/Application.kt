@@ -67,6 +67,7 @@ fun Application.module(
         authenticate("student") {
             passwordRoute(store, hasher)
             nameRoute(store)
+            photoRoute(store)
             requestRoutes(store, clock)
             listingRoutes(store)
             conversationRoutes(store, clock, hub)

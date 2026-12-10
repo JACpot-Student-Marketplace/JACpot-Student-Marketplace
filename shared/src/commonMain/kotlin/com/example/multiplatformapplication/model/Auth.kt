@@ -39,3 +39,8 @@ data class UpdateNameRequest(
     val firstName: String,
     val lastName: String,
 )
+
+@Serializable
+data class UpdatePhotoRequest(
+    val profilePhotoUrl: String?,
+)

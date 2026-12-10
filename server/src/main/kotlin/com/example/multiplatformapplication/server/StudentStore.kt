@@ -136,4 +136,9 @@ interface StudentStore {
         firstName: String,
         lastName: String,
     ): User?
+
+    suspend fun updatePhoto(
+        userId: String,
+        photoUrl: String?,
+    ): User?
 }

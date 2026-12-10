@@ -286,6 +286,18 @@ class InMemoryStudentStore : StudentStore {
             user
         }
 
+    override suspend fun updatePhoto(
+        userId: String,
+        photoUrl: String?,
+    ): User? =
+        synchronized(lock) {
+            val index = students.indexOfFirst { it.user.id == userId }
+            if (index < 0) return@synchronized null
+            val user = students[index].user.copy(profilePhotoUrl = photoUrl)
+            students[index] = students[index].copy(user = user)
+            user
+        }
+
     override suspend fun updatePassword(
         userId: String,
         passwordHash: String,
