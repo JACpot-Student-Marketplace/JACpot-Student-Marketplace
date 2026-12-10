@@ -30,6 +30,7 @@ import com.example.multiplatformapplication.ui.screens.MarketplaceScreen
 import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
 import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
+import com.example.multiplatformapplication.model.UpdateNameRequest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -207,8 +208,11 @@ fun Router() {
                         }
                         entry<ProfileScreenKey> {
                             Shell(ProfileScreenKey, navigator) {
-                                // shortcut: saving a new name is wired to the server in a later step.
-                                auth.session?.user?.let { ProfileScreen(it, onSaveName = { _, _ -> }) }
+                                auth.session?.user?.let {
+                                    ProfileScreen(it, onSaveName = { first, last ->
+                                        auth.updateUser(auth.api.updateName(UpdateNameRequest(first, last)))
+                                    })
+                                }
                             }
                         }
                         entry<CreateScreenKey> {

@@ -11,17 +11,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.ui.components.Avatar
 import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.ChangePasswordDialog
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotTextField
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 internal data class NameErrors(
     val firstName: String? = null,
@@ -41,7 +45,7 @@ internal fun validateName(
 @Composable
 fun ProfileScreen(
     user: User,
-    onSaveName: (firstName: String, lastName: String) -> Unit,
+    onSaveName: suspend (firstName: String, lastName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingName by remember { mutableStateOf(false) }
@@ -63,10 +67,7 @@ fun ProfileScreen(
         EditNameDialog(
             user = user,
             onDismiss = { editingName = false },
-            onSave = { first, last ->
-                editingName = false
-                onSaveName(first, last)
-            },
+            onSave = onSaveName,
         )
     }
     if (changingPassword) ChangePasswordDialog(onDismiss = { changingPassword = false })
@@ -76,15 +77,39 @@ fun ProfileScreen(
 private fun EditNameDialog(
     user: User,
     onDismiss: () -> Unit,
-    onSave: (firstName: String, lastName: String) -> Unit,
+    onSave: suspend (firstName: String, lastName: String) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var serverError by remember { mutableStateOf<String?>(null) }
     var firstName by remember { mutableStateOf(user.firstName) }
     var lastName by remember { mutableStateOf(user.lastName) }
     var submitted by remember { mutableStateOf(false) }
     val errors = if (submitted) validateName(firstName, lastName) else NameErrors()
 
+    fun submit() {
+        submitted = true
+        if (validateName(firstName, lastName).any || busy) return
+        busy = true
+        serverError = null
+        scope.launch {
+            try {
+                onSave(firstName.trim(), lastName.trim())
+                onDismiss()
+            } catch (error: ApiException) {
+                serverError = error.message
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                serverError = "Could not reach JACpot. Try again."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Edit name") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -104,13 +129,11 @@ private fun EditNameDialog(
                     errorText = errors.lastName,
                     singleLine = true,
                 )
+                serverError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            JACpotButton("Save", onClick = {
-                submitted = true
-                if (!validateName(firstName, lastName).any) onSave(firstName.trim(), lastName.trim())
-            })
+            JACpotButton("Save", onClick = ::submit)
         },
         dismissButton = { JACpotButton("Cancel", onClick = onDismiss, style = ButtonStyle.Text) },
     )
