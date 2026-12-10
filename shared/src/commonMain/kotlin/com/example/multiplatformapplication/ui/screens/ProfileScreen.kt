@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.validatePhotoUrl
 import com.example.multiplatformapplication.ui.components.Avatar
 import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.ChangePasswordDialog
@@ -46,8 +47,10 @@ internal fun validateName(
 fun ProfileScreen(
     user: User,
     onSaveName: suspend (firstName: String, lastName: String) -> Unit,
+    onSavePhoto: suspend (url: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var changingPhoto by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
     var changingPassword by remember { mutableStateOf(false) }
 
@@ -59,6 +62,7 @@ fun ProfileScreen(
         Avatar(user)
         Text("${user.firstName} ${user.lastName}", style = MaterialTheme.typography.headlineMedium)
         Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        JACpotButton("Change photo", onClick = { changingPhoto = true }, style = ButtonStyle.Outlined)
         JACpotButton("Edit name", onClick = { editingName = true }, style = ButtonStyle.Outlined)
         JACpotButton("Change password", onClick = { changingPassword = true }, style = ButtonStyle.Outlined)
     }
@@ -69,6 +73,9 @@ fun ProfileScreen(
             onDismiss = { editingName = false },
             onSave = onSaveName,
         )
+    }
+    if (changingPhoto) {
+        EditPhotoDialog(user = user, onDismiss = { changingPhoto = false }, onSave = onSavePhoto)
     }
     if (changingPassword) ChangePasswordDialog(onDismiss = { changingPassword = false })
 }
@@ -135,6 +142,58 @@ private fun EditNameDialog(
         confirmButton = {
             JACpotButton("Save", onClick = ::submit)
         },
+        dismissButton = { JACpotButton("Cancel", onClick = onDismiss, style = ButtonStyle.Text) },
+    )
+}
+
+@Composable
+private fun EditPhotoDialog(
+    user: User,
+    onDismiss: () -> Unit,
+    onSave: suspend (url: String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf(user.profilePhotoUrl.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        error = validatePhotoUrl(url.trim())
+        if (error != null || busy) return
+        busy = true
+        scope.launch {
+            try {
+                onSave(url.trim())
+                onDismiss()
+            } catch (e: ApiException) {
+                error = e.message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                error = "Could not reach JACpot. Try again."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Change photo") },
+        text = {
+            JACpotTextField(
+                value = url,
+                onValueChange = {
+                    url = it
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = "Image link (leave empty to remove)",
+                errorText = error,
+                singleLine = true,
+            )
+        },
+        confirmButton = { JACpotButton("Save", onClick = ::submit) },
         dismissButton = { JACpotButton("Cancel", onClick = onDismiss, style = ButtonStyle.Text) },
     )
 }

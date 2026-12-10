@@ -31,6 +31,7 @@ import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
 import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import com.example.multiplatformapplication.model.UpdateNameRequest
+import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -211,6 +212,8 @@ fun Router() {
                                 auth.session?.user?.let {
                                     ProfileScreen(it, onSaveName = { first, last ->
                                         auth.updateUser(auth.api.updateName(UpdateNameRequest(first, last)))
+                                    }, onSavePhoto = { url ->
+                                        auth.updateUser(auth.api.updatePhoto(UpdatePhotoRequest(url)))
                                     })
                                 }
                             }
