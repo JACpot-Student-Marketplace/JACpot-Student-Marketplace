@@ -6,6 +6,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -211,6 +212,27 @@ class AuthRouteTest {
         }
 
     @Test
+    fun updateNameTrimsAndSaves() =
+        authTest { store, _ ->
+            register()
+            val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
+            val response = putMe(auth.token, """{"firstName":" Augusta ","lastName":"King"}""")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("Augusta", store.students.single().user.firstName)
+            assertEquals("King", Json.decodeFromString<User>(response.bodyAsText()).lastName)
+        }
+
+    @Test
+    fun updateNameRejectsBlankAndAnonymous() =
+        authTest { store, _ ->
+            register()
+            val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
+            assertEquals(HttpStatusCode.BadRequest, putMe(auth.token, """{"firstName":" ","lastName":"King"}""").status)
+            assertEquals("Ada", store.students.single().user.firstName)
+            assertEquals(HttpStatusCode.Unauthorized, client.put("/me").status)
+        }
+
+    @Test
     fun logoutRejectsTheOldToken() =
         authTest { _, _ ->
             register()
@@ -261,6 +283,16 @@ private suspend fun ApplicationTestBuilder.postAuth(
     json: String,
 ): HttpResponse =
     client.post(path) {
+        header(HttpHeaders.Authorization, "Bearer $token")
+        contentType(ContentType.Application.Json)
+        setBody(json)
+    }
+
+private suspend fun ApplicationTestBuilder.putMe(
+    token: String,
+    json: String,
+): HttpResponse =
+    client.put("/me") {
         header(HttpHeaders.Authorization, "Bearer $token")
         contentType(ContentType.Application.Json)
         setBody(json)

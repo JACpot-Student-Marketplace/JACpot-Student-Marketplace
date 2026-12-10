@@ -5,6 +5,7 @@ import com.example.multiplatformapplication.model.AuthResponse
 import com.example.multiplatformapplication.model.ChangePasswordRequest
 import com.example.multiplatformapplication.model.LoginRequest
 import com.example.multiplatformapplication.model.RegisterRequest
+import com.example.multiplatformapplication.model.UpdateNameRequest
 import com.example.multiplatformapplication.model.validateEmail
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -14,6 +15,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 
 fun Route.registerRoute(
     store: StudentStore,
@@ -99,6 +101,25 @@ fun Route.passwordRoute(
         }
         store.updatePassword(student.userId, hasher.hash(body.newPassword))
         call.respond(HttpStatusCode.OK)
+    }
+}
+
+fun Route.nameRoute(store: StudentStore) {
+    put("/me") {
+        val student = call.principal<StudentPrincipal>()
+        if (student == null) {
+            call.respond(HttpStatusCode.Unauthorized)
+            return@put
+        }
+        val body = call.receive<UpdateNameRequest>()
+        val firstName = body.firstName.trim()
+        val lastName = body.lastName.trim()
+        if (firstName.isBlank() || lastName.isBlank()) {
+            call.respond(HttpStatusCode.BadRequest, ApiError("First and last name are required."))
+            return@put
+        }
+        val user = store.updateName(student.userId, firstName, lastName)
+        if (user == null) call.respond(HttpStatusCode.NotFound) else call.respond(user)
     }
 }
 

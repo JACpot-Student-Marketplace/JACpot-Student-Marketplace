@@ -33,3 +33,9 @@ data class ChangePasswordRequest(
     val currentPassword: String,
     val newPassword: String,
 )
+
+@Serializable
+data class UpdateNameRequest(
+    val firstName: String,
+    val lastName: String,
+)
