@@ -25,9 +25,9 @@ private const val AVATAR_SIZE_PX = 256
  * The student's own photo, or a generated DiceBear glyph seeded by user id (not name or email, so
  * nothing identifying leaves the app). PNG because Kamel cannot decode SVG on every target.
  */
-internal fun avatarUrl(user: User): String =
-    user.profilePhotoUrl?.takeIf { it.isNotBlank() }
-        ?: "https://api.dicebear.com/11.x/glyphs/png?seed=${user.id}&size=$AVATAR_SIZE_PX"
+internal fun avatarUrl(user: User): String = user.profilePhotoUrl?.takeIf { it.isNotBlank() } ?: generatedAvatarUrl(user)
+
+internal fun generatedAvatarUrl(user: User): String = "https://api.dicebear.com/11.x/glyphs/png?seed=${user.id}&size=$AVATAR_SIZE_PX"
 
 internal fun initials(user: User): String = "${user.firstName.firstOrNull() ?: ""}${user.lastName.firstOrNull() ?: ""}".uppercase()
 
@@ -45,16 +45,27 @@ fun Avatar(
             .semantics { contentDescription = "${user.firstName} ${user.lastName}" },
         contentAlignment = Alignment.Center,
     ) {
-        KamelImage(
-            resource = { asyncPainterResource(data = avatarUrl(user)) },
-            contentDescription = null,
-            modifier = Modifier.size(size),
-            contentScale = ContentScale.Crop,
-            // Offline or blocked: initials keep the screen from looking broken.
-            onLoading = { Initials(user) },
-            onFailure = { Initials(user) },
-        )
+        // A broken own-photo link falls back to the generated glyph, not to initials.
+        AvatarImage(user, avatarUrl(user), size) { AvatarImage(user, generatedAvatarUrl(user), size) { Initials(user) } }
     }
+}
+
+@Composable
+private fun AvatarImage(
+    user: User,
+    url: String,
+    size: Dp,
+    onFailure: @Composable () -> Unit,
+) {
+    KamelImage(
+        resource = { asyncPainterResource(data = url) },
+        contentDescription = null,
+        modifier = Modifier.size(size),
+        contentScale = ContentScale.Crop,
+        onLoading = { Initials(user) },
+        // Offline or blocked everywhere: initials keep the screen from looking broken.
+        onFailure = { onFailure() },
+    )
 }
 
 @Composable
