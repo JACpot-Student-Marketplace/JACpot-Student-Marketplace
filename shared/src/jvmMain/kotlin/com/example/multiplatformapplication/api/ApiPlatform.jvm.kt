@@ -5,4 +5,4 @@ import io.ktor.client.engine.cio.CIO
 
 actual fun createPlatformHttpClient(): HttpClient = HttpClient(CIO)
 
-actual fun apiBaseUrl(): String = "https://jacpot-student-marketplace.onrender.com"
+actual fun apiBaseUrl(): String = "http://localhost:8080"
