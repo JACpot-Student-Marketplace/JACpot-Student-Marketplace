@@ -18,6 +18,7 @@ import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.RequestStatusUpdate
 import com.example.multiplatformapplication.model.UpdateNameRequest
+import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import com.example.multiplatformapplication.model.User
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -186,6 +187,13 @@ class JacpotApi(
     suspend fun updateName(request: UpdateNameRequest): User =
         http
             .put("/me") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    suspend fun updatePhoto(request: UpdatePhotoRequest): User =
+        http
+            .put("/me/photo") {
                 contentType(ContentType.Application.Json)
                 setBody(request)
             }.bodyOrThrow()
