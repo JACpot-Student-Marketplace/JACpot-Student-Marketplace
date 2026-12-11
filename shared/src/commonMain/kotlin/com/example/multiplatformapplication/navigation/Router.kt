@@ -209,6 +209,10 @@ fun Router() {
                         }
                         entry<ProfileScreenKey> {
                             Shell(ProfileScreenKey, navigator) {
+                                LaunchedEffect(Unit) {
+                                    listings.refresh()
+                                    requests.refresh()
+                                }
                                 auth.session?.user?.let {
                                     ProfileScreen(it, onSaveName = { first, last ->
                                         auth.updateUser(auth.api.updateName(UpdateNameRequest(first, last)))

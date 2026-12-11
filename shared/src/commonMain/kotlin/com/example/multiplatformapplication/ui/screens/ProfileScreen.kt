@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,8 +57,8 @@ fun ProfileScreen(
     var changingPassword by remember { mutableStateOf(false) }
 
     Column(
-        modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Avatar(user)
@@ -65,6 +67,7 @@ fun ProfileScreen(
         JACpotButton("Change photo", onClick = { changingPhoto = true }, style = ButtonStyle.Outlined)
         JACpotButton("Edit name", onClick = { editingName = true }, style = ButtonStyle.Outlined)
         JACpotButton("Change password", onClick = { changingPassword = true }, style = ButtonStyle.Outlined)
+        MyPosts(user.id, Modifier.padding(top = 12.dp))
     }
 
     if (editingName) {
