@@ -49,8 +49,12 @@ fun RequestDetailsDialog(
     onClose: () -> Unit = {},
     onMarkFulfilled: () -> Unit = {},
     onDelete: () -> Unit = {},
+    onContact: (() -> Unit)? = null,
+    opening: Boolean = false,
+    error: String? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    val canContact = !isOwner && onContact != null && request.status == RequestStatus.ACTIVE
     val pills =
         listOfNotNull(
             request.courseCode,
@@ -98,6 +102,13 @@ fun RequestDetailsDialog(
                         Text(request.description, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                if (canContact && error != null) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (isOwner) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,7 +127,23 @@ fun RequestDetailsDialog(
                 }
             }
         },
-        confirmButton = { JACpotButton("Close", onClick = onDismiss, style = ButtonStyle.Text) },
+        confirmButton = {
+            if (canContact) {
+                JACpotButton(
+                    "Contact",
+                    onClick = onContact,
+                    enabled = !opening,
+                )
+            } else {
+                JACpotButton("Close", onClick = onDismiss, style = ButtonStyle.Text)
+            }
+        },
+        dismissButton =
+            if (canContact) {
+                { JACpotButton("Close", onClick = onDismiss, style = ButtonStyle.Text) }
+            } else {
+                null
+            },
     )
 }
 

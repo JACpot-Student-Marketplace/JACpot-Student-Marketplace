@@ -45,6 +45,8 @@ fun ListingDetailsDialog(
     onDelete: () -> Unit,
     onMessageSeller: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    opening: Boolean = false,
+    error: String? = null,
 ) {
     var confirmDelete by rememberSaveable(listing.id) { mutableStateOf(false) }
 
@@ -65,6 +67,7 @@ fun ListingDetailsDialog(
                     listing = listing,
                     isOwner = isOwner,
                     chatReady = onMessageSeller != null,
+                    error = error,
                     onEdit = onEdit,
                     onMarkSold = onMarkSold,
                     onRequestDelete = { confirmDelete = true },
@@ -77,7 +80,7 @@ fun ListingDetailsDialog(
                     JACpotButton(
                         "Message seller",
                         onClick = { onMessageSeller?.invoke() },
-                        enabled = onMessageSeller != null,
+                        enabled = onMessageSeller != null && !opening,
                     )
                 }
             },
@@ -118,6 +121,7 @@ private fun ListingInformation(
     listing: Listing,
     isOwner: Boolean,
     chatReady: Boolean,
+    error: String?,
     onEdit: (() -> Unit)?,
     onMarkSold: () -> Unit,
     onRequestDelete: () -> Unit,
@@ -161,6 +165,13 @@ private fun ListingInformation(
             Text(
                 "On campus. You and the seller can agree on a meetup location in the chat.",
                 style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        error?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         if (isOwner) {
