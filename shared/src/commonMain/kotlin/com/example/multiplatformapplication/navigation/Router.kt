@@ -25,15 +25,14 @@ import com.example.multiplatformapplication.ui.screens.ChatThreadScreen
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
 import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
+import com.example.multiplatformapplication.ui.screens.HomeScreen
 import com.example.multiplatformapplication.ui.screens.LoginScreen
 import com.example.multiplatformapplication.ui.screens.MarketplaceScreen
-import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
 import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
-import com.example.multiplatformapplication.ui.screens.HomeScreen
 
 @Serializable
 data object LoginScreenKey : NavKey

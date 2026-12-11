@@ -121,7 +121,7 @@ private fun HomeHeader(
     }
 }
 
-//Not fully implemented yet I don't think tho
+// Not fully implemented yet I don't think tho
 @Composable
 private fun AiPromptBar(onClick: () -> Unit) {
     Surface(

@@ -41,7 +41,6 @@ import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.ListingCard
 import com.example.multiplatformapplication.ui.components.SearchBar
 
-
 /**
  * Single marketplace screen. The search text and selected category live here
  * so both filters share one source of truth and both survive rotation.
