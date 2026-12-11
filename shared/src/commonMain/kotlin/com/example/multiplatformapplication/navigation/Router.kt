@@ -33,6 +33,7 @@ import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import com.example.multiplatformapplication.ui.screens.HomeScreen
 
 @Serializable
 data object LoginScreenKey : NavKey
@@ -118,7 +119,7 @@ fun Router() {
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
-            if (auth.session != null) AccountMenu()
+            if (auth.session != null && backStack.lastOrNull() != HomeScreenKey) AccountMenu()
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -126,7 +127,12 @@ fun Router() {
                 entryProvider =
                     entryProvider {
                         entry<LoginScreenKey> { LoginScreen() }
-                        entry<HomeScreenKey> { Shell(HomeScreenKey, navigator) { PlaceholderScreen("Home") } }
+                        entry<HomeScreenKey> {
+                            Shell(HomeScreenKey, navigator) {
+                                LaunchedEffect(Unit) { listings.refresh() }
+                                HomeScreen()
+                            }
+                        }
                         entry<MarketplaceScreenKey> {
                             Shell(MarketplaceScreenKey, navigator) {
                                 LaunchedEffect(Unit) { listings.refresh() }

@@ -1,17 +1,22 @@
 package com.example.multiplatformapplication.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.ChangePasswordRequest
+import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.navigation.LocalAuth
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.navigation.LoginScreenKey
@@ -34,11 +40,24 @@ import com.example.multiplatformapplication.ui.screens.validateChangePassword
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/**
- * Top-right account control for the signed-in student: name, email, log out, and change password.
- */
+/** Top-right account bar for screens without their own header. Home puts [AccountBadge] in its banner instead. */
 @Composable
 fun AccountMenu() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.weight(1f))
+        AccountBadge()
+    }
+}
+
+/**
+ * The signed-in student's badge (initials and first name). Opens the account pop-up: name, email,
+ * log out, and change password.
+ */
+@Composable
+fun AccountBadge(modifier: Modifier = Modifier) {
     val auth = LocalAuth.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -49,70 +68,60 @@ fun AccountMenu() {
     val user = auth.session?.user
 
     if (user != null) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.weight(1f))
-            Box {
-                JACpotButton(
-                    text = user.firstName,
-                    onClick = { expanded = true },
-                    style = ButtonStyle.Text,
+        Box(modifier) {
+            ProfileBadge(user, onClick = { expanded = true })
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                Text(
+                    "${user.firstName} ${user.lastName}",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
                 )
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                Text(
+                    user.email,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                logoutError?.let {
                     Text(
-                        "${user.firstName} ${user.lastName}",
+                        it,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        user.email,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    logoutError?.let {
-                        Text(
-                            it,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Log out") },
-                        enabled = !loggingOut,
-                        onClick = {
-                            if (!loggingOut) {
-                                loggingOut = true
-                                logoutError = null
-                                scope.launch {
-                                    try {
-                                        auth.api.logout()
-                                        auth.clear()
-                                        navigator.reset(LoginScreenKey)
-                                    } catch (error: ApiException) {
-                                        logoutError = error.message
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (_: Throwable) {
-                                        logoutError = "Could not reach JACpot. Try again."
-                                    } finally {
-                                        loggingOut = false
-                                    }
-                                }
-                            }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Change password") },
-                        onClick = {
-                            expanded = false
-                            showPasswordDialog = true
-                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("Log out") },
+                    enabled = !loggingOut,
+                    onClick = {
+                        if (!loggingOut) {
+                            loggingOut = true
+                            logoutError = null
+                            scope.launch {
+                                try {
+                                    auth.api.logout()
+                                    auth.clear()
+                                    navigator.reset(LoginScreenKey)
+                                } catch (error: ApiException) {
+                                    logoutError = error.message
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Throwable) {
+                                    logoutError = "Could not reach JACpot. Try again."
+                                } finally {
+                                    loggingOut = false
+                                }
+                            }
+                        }
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Change password") },
+                    onClick = {
+                        expanded = false
+                        showPasswordDialog = true
+                    },
+                )
             }
         }
         if (showPasswordDialog) {
@@ -127,6 +136,39 @@ fun AccountMenu() {
                     )
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun ProfileBadge(
+    user: User,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(start = 6.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    // Same helper the profile avatar falls back to.
+                    Text(initials(user), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Text(user.firstName, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
