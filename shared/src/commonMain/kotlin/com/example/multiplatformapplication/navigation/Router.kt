@@ -25,9 +25,9 @@ import com.example.multiplatformapplication.ui.screens.ChatThreadScreen
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
 import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
+import com.example.multiplatformapplication.ui.screens.HomeScreen
 import com.example.multiplatformapplication.ui.screens.LoginScreen
 import com.example.multiplatformapplication.ui.screens.MarketplaceScreen
-import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
 import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
@@ -118,7 +118,7 @@ fun Router() {
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
-            if (auth.session != null) AccountMenu()
+            if (auth.session != null && backStack.lastOrNull() != HomeScreenKey) AccountMenu()
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -126,7 +126,12 @@ fun Router() {
                 entryProvider =
                     entryProvider {
                         entry<LoginScreenKey> { LoginScreen() }
-                        entry<HomeScreenKey> { Shell(HomeScreenKey, navigator) { PlaceholderScreen("Home") } }
+                        entry<HomeScreenKey> {
+                            Shell(HomeScreenKey, navigator) {
+                                LaunchedEffect(Unit) { listings.refresh() }
+                                HomeScreen()
+                            }
+                        }
                         entry<MarketplaceScreenKey> {
                             Shell(MarketplaceScreenKey, navigator) {
                                 LaunchedEffect(Unit) { listings.refresh() }
