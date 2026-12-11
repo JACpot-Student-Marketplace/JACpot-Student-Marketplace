@@ -15,7 +15,6 @@ data class ChatHeader(
     val otherStudentName: String,
 )
 
-/** Fixed order. Sorting by the latest message is a later task. */
 fun mockConversations(now: Long): List<Conversation> =
     listOf(
         Conversation(
@@ -89,6 +88,16 @@ fun chatHeader(
         otherStudentName = studentName(otherStudentId(conversation, viewerId), users),
     )
 }
+
+/** Newest activity first. A message loaded in this session counts even before the next refresh. */
+fun conversationsByRecentMessage(
+    conversations: List<Conversation>,
+    messages: Map<String, List<Message>>,
+): List<Conversation> =
+    conversations.sortedByDescending { conversation ->
+        val latestLoaded = messages[conversation.id]?.maxOfOrNull { it.createdAt }
+        maxOf(conversation.lastMessageAt, latestLoaded ?: conversation.lastMessageAt)
+    }
 
 private fun message(
     id: String,

@@ -52,9 +52,10 @@ fun RequestDetailsDialog(
     onContact: (() -> Unit)? = null,
     opening: Boolean = false,
     error: String? = null,
+    canMessage: Boolean = true,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
-    val canContact = !isOwner && onContact != null && request.status == RequestStatus.ACTIVE
+    val canContact = canMessage && !isOwner && onContact != null && request.status == RequestStatus.ACTIVE
     val pills =
         listOfNotNull(
             request.courseCode,
