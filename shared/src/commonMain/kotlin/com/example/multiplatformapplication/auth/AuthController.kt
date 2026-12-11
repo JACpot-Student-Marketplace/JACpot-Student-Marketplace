@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.example.multiplatformapplication.api.JacpotApi
 import com.example.multiplatformapplication.api.createApiClient
 import com.example.multiplatformapplication.model.AuthResponse
+import com.example.multiplatformapplication.model.User
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 
@@ -21,6 +22,10 @@ class AuthController(
     fun save(response: AuthResponse) {
         store.save(json.encodeToString(response))
         session = response
+    }
+
+    fun updateUser(user: User) {
+        session?.let { save(it.copy(user = user)) }
     }
 
     fun clear() {

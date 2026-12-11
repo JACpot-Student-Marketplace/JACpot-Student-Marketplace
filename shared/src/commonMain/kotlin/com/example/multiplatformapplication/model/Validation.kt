@@ -88,3 +88,12 @@ fun validateConversation(conversation: Conversation): List<String> {
 fun validateMessage(message: Message): String? = if (message.body.isBlank()) "Message text is required." else null
 
 fun validateBuyRequest(buyRequest: BuyRequest): String? = if (buyRequest.priceCents < 0) "Offer price must be zero or greater." else null
+
+/** Null means the link is fine. A blank link is allowed and removes the photo. */
+fun validatePhotoUrl(url: String): String? =
+    when {
+        url.isBlank() -> null
+        url.length > 2000 -> "Photo link must be 2000 characters or fewer."
+        !url.startsWith("https://") && !url.startsWith("http://") -> "Photo link must start with http:// or https://."
+        else -> null
+    }

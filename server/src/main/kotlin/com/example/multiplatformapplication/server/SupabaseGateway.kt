@@ -163,6 +163,39 @@ class SupabaseGateway(
         if (!response.status.isSuccess()) error("Could not update password (${response.status.value})")
     }
 
+    override suspend fun updateName(
+        userId: String,
+        firstName: String,
+        lastName: String,
+    ): User? {
+        val response =
+            http.patch("$rest/users") {
+                parameter("id", "eq.$userId")
+                parameter("select", PUBLIC_USER_COLUMNS)
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(NameUpdate(firstName, lastName))
+            }
+        if (!response.status.isSuccess()) error("Could not update name (${response.status.value})")
+        return response.body<List<UserRow>>().firstOrNull()?.toUser()
+    }
+
+    override suspend fun updatePhoto(
+        userId: String,
+        photoUrl: String?,
+    ): User? {
+        val response =
+            http.patch("$rest/users") {
+                parameter("id", "eq.$userId")
+                parameter("select", PUBLIC_USER_COLUMNS)
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(PhotoUpdate(photoUrl))
+            }
+        if (!response.status.isSuccess()) error("Could not update photo (${response.status.value})")
+        return response.body<List<UserRow>>().firstOrNull()?.toUser()
+    }
+
     override suspend fun deleteSession(tokenHash: String) {
         val response =
             http.delete("$rest/sessions") {
@@ -599,6 +632,17 @@ private data class SessionInsert(
 private data class SessionRow(
     @SerialName("user_id") val userId: String,
     @SerialName("expires_at") val expiresAt: String,
+)
+
+@Serializable
+private data class NameUpdate(
+    @SerialName("first_name") val firstName: String,
+    @SerialName("last_name") val lastName: String,
+)
+
+@Serializable
+private data class PhotoUpdate(
+    @SerialName("profile_photo_url") val profilePhotoUrl: String?,
 )
 
 @Serializable

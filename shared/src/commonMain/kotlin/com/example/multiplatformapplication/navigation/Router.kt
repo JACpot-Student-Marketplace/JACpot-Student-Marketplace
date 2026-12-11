@@ -16,6 +16,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
+import com.example.multiplatformapplication.model.UpdateNameRequest
+import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
@@ -212,7 +214,17 @@ fun Router() {
                         }
                         entry<ProfileScreenKey> {
                             Shell(ProfileScreenKey, navigator) {
-                                auth.session?.user?.let { ProfileScreen(it) }
+                                LaunchedEffect(Unit) {
+                                    listings.refresh()
+                                    requests.refresh()
+                                }
+                                auth.session?.user?.let {
+                                    ProfileScreen(it, onSaveName = { first, last ->
+                                        auth.updateUser(auth.api.updateName(UpdateNameRequest(first, last)))
+                                    }, onSavePhoto = { url ->
+                                        auth.updateUser(auth.api.updatePhoto(UpdatePhotoRequest(url)))
+                                    })
+                                }
                             }
                         }
                         entry<CreateScreenKey> {

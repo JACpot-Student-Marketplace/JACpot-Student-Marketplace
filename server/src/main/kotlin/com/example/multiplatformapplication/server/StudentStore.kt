@@ -130,4 +130,15 @@ interface StudentStore {
     )
 
     suspend fun deleteSession(tokenHash: String)
+
+    suspend fun updateName(
+        userId: String,
+        firstName: String,
+        lastName: String,
+    ): User?
+
+    suspend fun updatePhoto(
+        userId: String,
+        photoUrl: String?,
+    ): User?
 }
