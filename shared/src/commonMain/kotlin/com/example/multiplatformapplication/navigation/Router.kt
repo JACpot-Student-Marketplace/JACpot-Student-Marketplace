@@ -16,6 +16,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
+import com.example.multiplatformapplication.model.UpdateNameRequest
+import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
@@ -30,8 +32,6 @@ import com.example.multiplatformapplication.ui.screens.MarketplaceScreen
 import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
 import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
-import com.example.multiplatformapplication.model.UpdateNameRequest
-import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic

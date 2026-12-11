@@ -7,8 +7,8 @@ import com.example.multiplatformapplication.model.LoginRequest
 import com.example.multiplatformapplication.model.RegisterRequest
 import com.example.multiplatformapplication.model.UpdateNameRequest
 import com.example.multiplatformapplication.model.UpdatePhotoRequest
-import com.example.multiplatformapplication.model.validatePhotoUrl
 import com.example.multiplatformapplication.model.validateEmail
+import com.example.multiplatformapplication.model.validatePhotoUrl
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.principal
@@ -132,7 +132,12 @@ fun Route.photoRoute(store: StudentStore) {
             call.respond(HttpStatusCode.Unauthorized)
             return@put
         }
-        val url = call.receive<UpdatePhotoRequest>().profilePhotoUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val url =
+            call
+                .receive<UpdatePhotoRequest>()
+                .profilePhotoUrl
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         val problem = url?.let(::validatePhotoUrl)
         if (problem != null) {
             call.respond(HttpStatusCode.BadRequest, ApiError(problem))

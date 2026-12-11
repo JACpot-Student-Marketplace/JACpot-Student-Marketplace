@@ -218,7 +218,12 @@ class AuthRouteTest {
             val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
             val response = putMe(auth.token, """{"firstName":" Augusta ","lastName":"King"}""")
             assertEquals(HttpStatusCode.OK, response.status)
-            assertEquals("Augusta", store.students.single().user.firstName)
+            assertEquals(
+                "Augusta",
+                store.students
+                    .single()
+                    .user.firstName,
+            )
             assertEquals("King", Json.decodeFromString<User>(response.bodyAsText()).lastName)
         }
 
@@ -228,7 +233,12 @@ class AuthRouteTest {
             register()
             val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
             assertEquals(HttpStatusCode.BadRequest, putMe(auth.token, """{"firstName":" ","lastName":"King"}""").status)
-            assertEquals("Ada", store.students.single().user.firstName)
+            assertEquals(
+                "Ada",
+                store.students
+                    .single()
+                    .user.firstName,
+            )
             assertEquals(HttpStatusCode.Unauthorized, client.put("/me").status)
         }
 
@@ -239,10 +249,20 @@ class AuthRouteTest {
             val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
             val set = putAuth("/me/photo", auth.token, """{"profilePhotoUrl":" https://example.com/ada.png "}""")
             assertEquals(HttpStatusCode.OK, set.status)
-            assertEquals("https://example.com/ada.png", store.students.single().user.profilePhotoUrl)
+            assertEquals(
+                "https://example.com/ada.png",
+                store.students
+                    .single()
+                    .user.profilePhotoUrl,
+            )
             val cleared = putAuth("/me/photo", auth.token, """{"profilePhotoUrl":""}""")
             assertEquals(HttpStatusCode.OK, cleared.status)
-            assertEquals(null, store.students.single().user.profilePhotoUrl)
+            assertEquals(
+                null,
+                store.students
+                    .single()
+                    .user.profilePhotoUrl,
+            )
         }
 
     @Test
@@ -250,8 +270,16 @@ class AuthRouteTest {
         authTest { store, _ ->
             register()
             val auth = Json.decodeFromString<AuthResponse>(login().bodyAsText())
-            assertEquals(HttpStatusCode.BadRequest, putAuth("/me/photo", auth.token, """{"profilePhotoUrl":"javascript:alert(1)"}""").status)
-            assertEquals(null, store.students.single().user.profilePhotoUrl)
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                putAuth("/me/photo", auth.token, """{"profilePhotoUrl":"javascript:alert(1)"}""").status,
+            )
+            assertEquals(
+                null,
+                store.students
+                    .single()
+                    .user.profilePhotoUrl,
+            )
             assertEquals(HttpStatusCode.Unauthorized, client.put("/me/photo").status)
         }
 
@@ -311,7 +339,10 @@ private suspend fun ApplicationTestBuilder.postAuth(
         setBody(json)
     }
 
-private suspend fun ApplicationTestBuilder.putMe(token: String, json: String) = putAuth("/me", token, json)
+private suspend fun ApplicationTestBuilder.putMe(
+    token: String,
+    json: String,
+) = putAuth("/me", token, json)
 
 private suspend fun ApplicationTestBuilder.putAuth(
     path: String,
