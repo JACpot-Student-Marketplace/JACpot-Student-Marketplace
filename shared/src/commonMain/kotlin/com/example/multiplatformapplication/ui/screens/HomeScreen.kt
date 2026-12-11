@@ -121,7 +121,7 @@ private fun HomeHeader(
     }
 }
 
-// Not fully implemented yet I don't think tho
+// The Ai part is likely not going to be implemented
 @Composable
 private fun AiPromptBar(onClick: () -> Unit) {
     Surface(
@@ -144,7 +144,6 @@ private fun AiPromptBar(onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HighlightTag("AI")
         }
     }
 }
