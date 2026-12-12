@@ -29,6 +29,8 @@ dependencies {
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.metadata.extractor)
+    implementation("com.drewnoakes:metadata-extractor:2.22.0")
     runtimeOnly("org.slf4j:slf4j-simple:2.0.16") // prints server errors to the terminal
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.websockets)

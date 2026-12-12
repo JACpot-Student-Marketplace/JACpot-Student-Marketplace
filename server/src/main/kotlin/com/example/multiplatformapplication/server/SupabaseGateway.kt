@@ -49,6 +49,7 @@ class SupabaseGateway(
     secret: String,
 ) : StudentStore {
     private val rest = supabaseUrl.trimEnd('/') + "/rest/v1"
+    private val storage = supabaseUrl.trimEnd('/') + "/storage/v1"
     private val http =
         HttpClient(CIO) {
             install(ContentNegotiation) {
@@ -240,6 +241,20 @@ class SupabaseGateway(
                 .trim('"')
         savePhotos(id, listing.photoUrls)
         return listing(id) ?: error("Could not load the new listing")
+    }
+
+    override suspend fun savePhoto(
+        path: String,
+        jpeg: ByteArray,
+    ): String {
+        val response =
+            http.post("$storage/object/$PHOTO_BUCKET/$path") {
+                contentType(ContentType.Image.JPEG)
+                setBody(jpeg)
+            }
+        response.bodyAsText()
+        if (!response.status.isSuccess()) error("Could not save photo (${response.status.value})")
+        return "$storage/object/public/$PHOTO_BUCKET/$path"
     }
 
     override suspend fun updateListing(
@@ -675,6 +690,8 @@ class SupabaseGateway(
         return response.body<List<ConversationRow>>().firstOrNull()?.toConversation()
     }
 }
+
+private const val PHOTO_BUCKET = "photos"
 
 private const val PUBLIC_USER_COLUMNS =
     "id,first_name,last_name,email,profile_photo_url,created_at"
