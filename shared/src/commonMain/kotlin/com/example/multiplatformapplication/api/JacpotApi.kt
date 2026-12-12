@@ -21,6 +21,8 @@ import com.example.multiplatformapplication.model.RegisterRequest
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.RequestStatusUpdate
+import com.example.multiplatformapplication.model.UpdateNameRequest
+import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import com.example.multiplatformapplication.model.UploadedPhoto
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.decodeChatFrame
@@ -235,6 +237,20 @@ class JacpotApi(
                 setBody(request)
             }.requireSuccess()
     }
+
+    suspend fun updateName(request: UpdateNameRequest): User =
+        http
+            .put("/me") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    suspend fun updatePhoto(request: UpdatePhotoRequest): User =
+        http
+            .put("/me/photo") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
 
     suspend fun logout() {
         http.delete("/session").requireSuccess()

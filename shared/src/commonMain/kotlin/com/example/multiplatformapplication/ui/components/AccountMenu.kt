@@ -174,7 +174,7 @@ private fun ProfileBadge(
 }
 
 @Composable
-private fun ChangePasswordDialog(
+internal fun ChangePasswordDialog(
     onDismiss: () -> Unit,
     onSubmit: suspend (currentPassword: String, newPassword: String) -> Unit,
 ) {

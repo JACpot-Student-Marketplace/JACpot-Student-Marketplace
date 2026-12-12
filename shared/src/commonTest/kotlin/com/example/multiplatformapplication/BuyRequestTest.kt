@@ -113,6 +113,15 @@ class BuyRequestTest {
             )
         assertEquals(listOf("c", "quiet"), byMessage.map { it.id })
     }
+
+    @Test
+    fun aNewerSummaryReplacesAStaleLoadedPreview() {
+        val thread = conversation("c", lastMessageAt = 30).copy(lastMessageBody = "New text")
+        val message = Message("m", "c", "s", "Hello", createdAt = 10)
+        val preview = chatPreview(thread, listOf(message), emptyList())
+        assertEquals("New text", preview.text)
+        assertEquals(30L, preview.at)
+    }
 }
 
 private fun offer(

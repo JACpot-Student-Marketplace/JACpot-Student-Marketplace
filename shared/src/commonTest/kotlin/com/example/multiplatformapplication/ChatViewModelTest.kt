@@ -14,6 +14,7 @@ import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.state.ChatViewModel
+import com.example.multiplatformapplication.state.MemoryChatReadStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -313,6 +315,64 @@ class ChatViewModelTest {
             assertEquals(1, viewModel.buyRequests["c"]?.size)
             viewModel.close("c")
         }
+
+    @Test
+    fun markReadMovesForwardAndSendingDoesTheSameForTheSignedInViewer() =
+        runTest {
+            val store = MemoryChatReadStore()
+            store.save("ada", mapOf("seen" to 4L))
+            store.save("bob", mapOf("other" to 7L))
+            val api = FakeConversationApi()
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this, store)
+
+            viewModel.markRead("", "seen", 20L)
+            assertTrue(viewModel.readThrough.isEmpty())
+
+            viewModel.ensureReads("ada")
+            assertEquals(4L, viewModel.readThrough["seen"])
+            viewModel.markRead("ada", "seen", 2L)
+            assertEquals(4L, viewModel.readThrough["seen"])
+            viewModel.markRead("ada", "seen", 9L)
+            assertEquals(9L, viewModel.readThrough["seen"])
+            viewModel.ensureReads("ada")
+            assertEquals(9L, viewModel.readThrough["seen"])
+            assertEquals(7L, store.load("bob")["other"])
+
+            viewModel.open("c")
+            advanceUntilIdle()
+            viewModel.send("c", "Hello")
+            advanceUntilIdle()
+            assertEquals(1L, viewModel.readThrough["c"])
+            assertEquals(1L, store.load("ada")["c"])
+            assertEquals(9L, store.load("ada")["seen"])
+            viewModel.close("c")
+        }
+
+    @Test
+    fun watchInboxReplacesTheListAndAFailedPollLeavesItAlone() =
+        runTest {
+            val api = FakeConversationApi()
+            api.sendOfferError = ApiException("Only the buyer can send a Buy Request.")
+            val viewModel = ChatViewModel(api, this)
+            viewModel.sendBuyRequest("c", 100L, MeetupZone.LIBRARY_ENTRANCE)
+            advanceUntilIdle()
+            assertEquals("Only the buyer can send a Buy Request.", viewModel.error)
+
+            val first = conversation("c").copy(lastMessageBody = "Hello", lastMessageAt = 10L)
+            api.inbox = listOf(first)
+            viewModel.watchInbox()
+            runCurrent()
+            assertEquals(listOf(first), viewModel.conversations)
+            assertEquals("Only the buyer can send a Buy Request.", viewModel.error)
+
+            api.inboxError = RuntimeException("down")
+            advanceTimeBy(2_000)
+            assertEquals(listOf(first), viewModel.conversations)
+            assertEquals("Only the buyer can send a Buy Request.", viewModel.error)
+            viewModel.stopInboxWatch()
+            advanceUntilIdle()
+        }
 }
 
 private fun message(
@@ -365,13 +425,18 @@ private class FakeConversationApi : ConversationApi {
     var acceptCalls: Int = 0
     var rejectCalls: Int = 0
     var events: Flow<ChatEvent>? = null
+    var inbox: List<Conversation> = emptyList()
+    var inboxError: Throwable? = null
 
     override suspend fun users(): List<User> {
         userLoads += 1
         return directory
     }
 
-    override suspend fun conversations(): List<Conversation> = emptyList()
+    override suspend fun conversations(): List<Conversation> {
+        inboxError?.let { throw it }
+        return inbox
+    }
 
     override suspend fun openConversation(request: NewConversation): Conversation {
         openCalls += 1

@@ -67,6 +67,8 @@ fun Application.module(
         conversationLiveRoute(store, clock, hub)
         authenticate("student") {
             passwordRoute(store, hasher)
+            nameRoute(store)
+            photoRoute(store)
             requestRoutes(store, clock)
             listingRoutes(store)
             uploadRoutes(store)
