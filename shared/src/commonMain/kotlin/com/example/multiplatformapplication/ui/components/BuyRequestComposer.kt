@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -46,7 +50,8 @@ fun BuyRequestComposer(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var priceText by rememberSaveable { mutableStateOf("0") }
+    val priceState = rememberTextFieldState("0")
+    val priceText = priceState.text.toString()
     var zoneName by rememberSaveable { mutableStateOf<String?>(null) }
     val zone = zoneName?.let { name -> MeetupZone.entries.find { it.name == name } }
     val cents = parseOfferDollars(priceText)
@@ -79,7 +84,11 @@ fun BuyRequestComposer(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(
-                    onClick = { priceText = offerPriceField(adjustOfferCents(cents ?: 0L, -100)) },
+                    onClick = {
+                        priceState.edit {
+                            replace(0, length, offerPriceField(adjustOfferCents(cents ?: 0L, -100)))
+                        }
+                    },
                     enabled = canStep && (cents ?: 0L) > 0L,
                     modifier = Modifier.size(32.dp).semantics { contentDescription = "Decrease price" },
                 ) {
@@ -87,14 +96,18 @@ fun BuyRequestComposer(
                 }
                 Text("$", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { next -> offerPriceInput(next)?.let { priceText = it } },
-                    modifier = Modifier.weight(1f).height(36.dp),
+                    state = priceState,
+                    modifier = Modifier.weight(1f).height(40.dp),
                     placeholder = { Text("0", style = MaterialTheme.typography.bodySmall) },
                     textStyle = MaterialTheme.typography.bodySmall,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     isError = priceError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    inputTransformation =
+                        InputTransformation.byValue { current, proposed ->
+                            offerPriceInput(proposed.toString()) ?: current
+                        },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     colors =
                         OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = fill,
@@ -104,7 +117,11 @@ fun BuyRequestComposer(
                 )
                 Text("CAD", style = MaterialTheme.typography.labelSmall)
                 IconButton(
-                    onClick = { priceText = offerPriceField(adjustOfferCents(cents ?: 0L, 100)) },
+                    onClick = {
+                        priceState.edit {
+                            replace(0, length, offerPriceField(adjustOfferCents(cents ?: 0L, 100)))
+                        }
+                    },
                     enabled = canStep && (cents ?: 0L) < MAX_OFFER_CENTS,
                     modifier = Modifier.size(32.dp).semantics { contentDescription = "Increase price" },
                 ) {
