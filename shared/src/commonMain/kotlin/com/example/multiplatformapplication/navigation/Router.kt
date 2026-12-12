@@ -16,6 +16,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
+import com.example.multiplatformapplication.data.chatPreview
 import com.example.multiplatformapplication.model.UpdateNameRequest
 import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import com.example.multiplatformapplication.state.LocalChat
@@ -118,6 +119,10 @@ fun Router() {
             ?.id
             .orEmpty()
 
+    LaunchedEffect(viewerId) {
+        if (viewerId.isNotEmpty()) chat.ensureReads(viewerId)
+    }
+
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
             if (auth.session != null && backStack.lastOrNull() != HomeScreenKey) AccountMenu()
@@ -162,6 +167,10 @@ fun Router() {
                                     listings.refresh()
                                     requests.refresh()
                                 }
+                                DisposableEffect(Unit) {
+                                    chat.watchInbox()
+                                    onDispose { chat.stopInboxWatch() }
+                                }
                                 ChatScreen(
                                     conversations = chat.conversations,
                                     messages = chat.messages,
@@ -170,8 +179,10 @@ fun Router() {
                                     users = chat.users,
                                     viewerId = viewerId,
                                     buyRequests = chat.buyRequests,
+                                    readThrough = chat.readThrough,
                                     error = chat.error,
                                     onOpen = { id -> navigator.navigate(ChatThreadScreenKey(id)) },
+                                    onBack = { navigator.pop() },
                                 )
                             }
                         }
@@ -184,14 +195,22 @@ fun Router() {
                                 chat.open(key.conversationId)
                                 onDispose { chat.close(key.conversationId) }
                             }
+                            val threadMessages = chat.messages[key.conversationId].orEmpty()
+                            val threadOffers = chat.buyRequests[key.conversationId].orEmpty()
+                            val openConversation = chat.conversations.firstOrNull { it.id == key.conversationId }
+                            val openPreview = openConversation?.let { chatPreview(it, threadMessages, threadOffers) }
+                            LaunchedEffect(key.conversationId, openPreview?.text, openPreview?.at) {
+                                val preview = openPreview ?: return@LaunchedEffect
+                                if (preview.text != null) chat.markRead(viewerId, key.conversationId, preview.at)
+                            }
                             ChatThreadScreen(
-                                conversation = chat.conversations.firstOrNull { it.id == key.conversationId },
-                                messages = chat.messages[key.conversationId].orEmpty(),
+                                conversation = openConversation,
+                                messages = threadMessages,
                                 listings = listings.listings,
                                 requests = requests.requests,
                                 users = chat.users,
                                 viewerId = viewerId,
-                                buyRequests = chat.buyRequests[key.conversationId].orEmpty(),
+                                buyRequests = threadOffers,
                                 error = chat.error,
                                 onSend = { body -> chat.send(key.conversationId, body) },
                                 onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },

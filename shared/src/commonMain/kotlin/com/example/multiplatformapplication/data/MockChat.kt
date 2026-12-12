@@ -92,12 +92,42 @@ fun chatHeader(
     )
 }
 
+fun chatListingPhotoUrl(
+    conversation: Conversation,
+    listings: List<Listing>,
+): String? {
+    val listingId = conversation.listingId ?: return null
+    return listings
+        .firstOrNull { it.id == listingId }
+        ?.photoUrls
+        ?.firstOrNull()
+        ?.takeIf { it.isNotBlank() }
+}
+
 data class ChatPreview(
     val text: String?,
     val at: Long,
 )
 
-/** The latest line in a thread, counting a loaded offer ahead of older text. */
+/**
+ * A thread with no preview is seen. A missing cursor counts as unseen, so a thread stays
+ * dotted until it is opened.
+ */
+fun isUnseen(
+    hasPreview: Boolean,
+    activityAt: Long,
+    readThrough: Long?,
+): Boolean {
+    if (!hasPreview) return false
+    val seenThrough = readThrough ?: return true
+    return activityAt > seenThrough
+}
+
+/**
+ * The latest line in a thread, counting a loaded offer ahead of older text.
+ * A server summary newer than that loaded line wins, so the inbox can show a message
+ * that arrived after the thread was opened.
+ */
 fun chatPreview(
     conversation: Conversation,
     messages: List<Message>,
@@ -107,11 +137,19 @@ fun chatPreview(
     val latestOffer = buyRequests.maxByOrNull { buyRequestActivityAt(it) }
     val messageAt = latestMessage?.createdAt
     val offerAt = latestOffer?.let { buyRequestActivityAt(it) }
-    return when {
-        latestMessage == null && latestOffer == null -> ChatPreview(conversation.lastMessageBody, conversation.lastMessageAt)
-        latestOffer != null && (messageAt == null || offerAt!! >= messageAt) -> ChatPreview(buyRequestPreview(latestOffer), offerAt!!)
-        else -> ChatPreview(latestMessage!!.body, messageAt!!)
+    val loaded =
+        when {
+            latestMessage == null && latestOffer == null -> null
+            latestOffer != null && (messageAt == null || offerAt!! >= messageAt) ->
+                ChatPreview(buyRequestPreview(latestOffer), offerAt!!)
+            else -> ChatPreview(latestMessage!!.body, messageAt!!)
+        }
+    val summaryBody = conversation.lastMessageBody?.takeIf { it.isNotBlank() }
+    if (loaded == null) return ChatPreview(conversation.lastMessageBody, conversation.lastMessageAt)
+    if (summaryBody != null && conversation.lastMessageAt > loaded.at) {
+        return ChatPreview(summaryBody, conversation.lastMessageAt)
     }
+    return loaded
 }
 
 /** Newest activity first. A message or offer loaded in this session counts even before the next refresh. */
