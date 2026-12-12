@@ -70,7 +70,12 @@ fun CreateSellItemForm(
     val errors = if (submitted) check() else ListingFormErrors()
 
     Column(
-        modifier = modifier.fillMaxSize().fitInside(WindowInsetsRulers.Ime.current).verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .fitInside(WindowInsetsRulers.Ime.current)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         JACpotButton("Back to Marketplace", onClick = { navigator.pop() }, style = ButtonStyle.Outlined)

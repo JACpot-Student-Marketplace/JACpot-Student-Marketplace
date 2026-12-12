@@ -63,7 +63,12 @@ fun CreateRequestScreen(
     val dayCount = if (pickedMonth == null) 31 else daysInMonth(pickedMonth, year)
 
     Column(
-        modifier = Modifier.fillMaxSize().fitInside(WindowInsetsRulers.Ime.current).verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .fitInside(WindowInsetsRulers.Ime.current)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         JACpotButton("Back", onClick = { navigator.pop() }, style = ButtonStyle.Outlined)

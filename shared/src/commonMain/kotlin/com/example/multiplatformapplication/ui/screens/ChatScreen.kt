@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.fitInside
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -189,118 +189,118 @@ fun ChatThreadScreen(
     BoxWithConstraints(modifier.fillMaxSize().fitInside(WindowInsetsRulers.Ime.current)) {
         val offerPanelHeight = maxHeight / 2
         Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-            if (conversation == null) {
-                Text("Conversation", style = MaterialTheme.typography.titleMedium)
-            } else {
-                val header = chatHeader(conversation, viewerId, users, listings, requests)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        header.itemTitle,
-                        modifier = if (linked) Modifier.clickable { showItem = true } else Modifier,
-                        color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "${header.itemKind} · ${header.otherStudentName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
-            }
-        }
-        HorizontalDivider()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(timeline, key = { it.key }) { entry ->
-                when (entry) {
-                    is ThreadEntry.Text ->
-                        MessageBubble(
-                            message = entry.message,
-                            mine = entry.message.senderId == viewerId,
-                            senderName = studentName(entry.message.senderId, users),
-                            timeLabel = formatTimeAgo(entry.message.createdAt, now),
+                if (conversation == null) {
+                    Text("Conversation", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    val header = chatHeader(conversation, viewerId, users, listings, requests)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            header.itemTitle,
+                            modifier = if (linked) Modifier.clickable { showItem = true } else Modifier,
+                            color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    is ThreadEntry.Offer ->
-                        BuyRequestCard(
-                            buyRequest = entry.buyRequest,
-                            fromBuyer = entry.buyRequest.buyerId == viewerId,
-                            canDecide = isSeller && entry.buyRequest.status == OfferStatus.PENDING,
-                            timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
-                            onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
-                            onReject = { onRejectBuyRequest(entry.buyRequest.id) },
-                        )
-                }
-            }
-        }
-        HorizontalDivider()
-        if (error != null) {
-            Text(
-                error,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
-        if (composingOffer && isBuyer) {
-            BuyRequestComposer(
-                onSend = { cents, zone ->
-                    onSendBuyRequest(cents, zone)
-                    composingOffer = false
-                },
-                onCancel = { composingOffer = false },
-                modifier = Modifier.fillMaxWidth().height(offerPanelHeight),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isBuyer) {
-                Surface(
-                    onClick = { composingOffer = !composingOffer },
-                    modifier = Modifier.size(48.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (composingOffer) Icons.Filled.Close else Icons.Filled.Add,
-                            contentDescription = if (composingOffer) "Close Buy Request" else "Buy Request",
+                        Text(
+                            "${header.itemKind} · ${header.otherStudentName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-            JACpotTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                placeholder = "Message",
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } }),
-            )
-            JACpotButton(
-                "Send",
-                onClick = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
-            )
+            HorizontalDivider()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(timeline, key = { it.key }) { entry ->
+                    when (entry) {
+                        is ThreadEntry.Text ->
+                            MessageBubble(
+                                message = entry.message,
+                                mine = entry.message.senderId == viewerId,
+                                senderName = studentName(entry.message.senderId, users),
+                                timeLabel = formatTimeAgo(entry.message.createdAt, now),
+                            )
+                        is ThreadEntry.Offer ->
+                            BuyRequestCard(
+                                buyRequest = entry.buyRequest,
+                                fromBuyer = entry.buyRequest.buyerId == viewerId,
+                                canDecide = isSeller && entry.buyRequest.status == OfferStatus.PENDING,
+                                timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
+                                onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
+                                onReject = { onRejectBuyRequest(entry.buyRequest.id) },
+                            )
+                    }
+                }
+            }
+            HorizontalDivider()
+            if (error != null) {
+                Text(
+                    error,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (composingOffer && isBuyer) {
+                BuyRequestComposer(
+                    onSend = { cents, zone ->
+                        onSendBuyRequest(cents, zone)
+                        composingOffer = false
+                    },
+                    onCancel = { composingOffer = false },
+                    modifier = Modifier.fillMaxWidth().height(offerPanelHeight),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isBuyer) {
+                    Surface(
+                        onClick = { composingOffer = !composingOffer },
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (composingOffer) Icons.Filled.Close else Icons.Filled.Add,
+                                contentDescription = if (composingOffer) "Close Buy Request" else "Buy Request",
+                            )
+                        }
+                    }
+                }
+                JACpotTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = "Message",
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } }),
+                )
+                JACpotButton(
+                    "Send",
+                    onClick = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
+                )
+            }
         }
-    }
     }
     if (showItem && listing != null) {
         ListingDetailsDialog(
