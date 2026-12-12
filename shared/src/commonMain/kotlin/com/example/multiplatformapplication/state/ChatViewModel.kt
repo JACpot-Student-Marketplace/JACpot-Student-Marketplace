@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 class ChatViewModel(
     private val api: ConversationApi,
     scope: CoroutineScope? = null,
+    private val readStore: ChatReadStore = MemoryChatReadStore(),
 ) : ViewModel() {
     private val workScope = scope ?: viewModelScope
     var conversations: List<Conversation> by mutableStateOf(emptyList())
@@ -49,8 +50,38 @@ class ChatViewModel(
     var opening: Boolean by mutableStateOf(false)
         private set
 
+    /** Latest activity time this viewer has already seen, per conversation. */
+    var readThrough: Map<String, Long> by mutableStateOf(emptyMap())
+        private set
+
     private var liveJob: Job? = null
     private var openConversationId: String? = null
+    private var boundViewerId: String? = null
+    private var loadedFor: String? = null
+
+    /** Loads this viewer's cursors once. A later call for the same id keeps newer in-memory marks. */
+    fun ensureReads(viewerId: String) {
+        if (viewerId.isBlank()) return
+        boundViewerId = viewerId
+        if (loadedFor == viewerId) return
+        loadedFor = viewerId
+        readThrough = readStore.load(viewerId)
+    }
+
+    /** Moves the cursor forward and saves it. An older time, or a blank viewer, is ignored. */
+    fun markRead(
+        viewerId: String,
+        conversationId: String,
+        at: Long,
+    ) {
+        if (viewerId.isBlank() || conversationId.isBlank() || at <= 0L) return
+        ensureReads(viewerId)
+        val current = readThrough[conversationId]
+        if (current != null && at <= current) return
+        val next = readThrough + (conversationId to at)
+        readThrough = next
+        readStore.save(viewerId, next)
+    }
 
     fun refresh() =
         call {
@@ -181,6 +212,7 @@ class ChatViewModel(
         if (validateMessage(candidate) != null) return@call
         val saved = api.sendMessage(conversationId, NewMessage(body))
         messages = messages + (conversationId to mergeMessage(messages[conversationId].orEmpty(), saved))
+        noteOwnActivity(conversationId, saved.createdAt)
     }
 
     fun sendBuyRequest(
@@ -200,6 +232,7 @@ class ChatViewModel(
         if (validateBuyRequest(candidate) != null) return@call
         val saved = api.sendBuyRequest(conversationId, NewBuyRequest(priceCents, meetupZone))
         buyRequests = buyRequests + (conversationId to mergeBuyRequest(buyRequests[conversationId].orEmpty(), saved))
+        noteOwnActivity(conversationId, saved.createdAt)
     }
 
     fun acceptBuyRequest(
@@ -221,6 +254,14 @@ class ChatViewModel(
         if (current.status != OfferStatus.PENDING) return@call
         val saved = request()
         buyRequests = buyRequests + (conversationId to mergeBuyRequest(buyRequests[conversationId].orEmpty(), saved))
+    }
+
+    private fun noteOwnActivity(
+        conversationId: String,
+        at: Long,
+    ) {
+        val viewerId = boundViewerId ?: return
+        markRead(viewerId, conversationId, at)
     }
 
     private fun call(block: suspend () -> Unit) {

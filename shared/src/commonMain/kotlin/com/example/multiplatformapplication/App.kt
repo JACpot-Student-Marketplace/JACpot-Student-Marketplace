@@ -19,6 +19,7 @@ import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.state.RequestsViewModel
+import com.example.multiplatformapplication.state.createChatReadStore
 import com.example.multiplatformapplication.ui.theme.JACpotTheme
 
 @Composable
@@ -27,7 +28,7 @@ fun App() {
     val auth = remember { AuthController(createSessionStore()) }
     val listings = viewModel { ListingsViewModel(auth.api, currentUserId = { auth.session?.user?.id }) }
     val requests = viewModel { RequestsViewModel(auth.api) }
-    val chat = viewModel { ChatViewModel(auth.api) }
+    val chat = viewModel { ChatViewModel(auth.api, readStore = createChatReadStore()) }
     JACpotTheme {
         CompositionLocalProvider(
             LocalListings provides listings,

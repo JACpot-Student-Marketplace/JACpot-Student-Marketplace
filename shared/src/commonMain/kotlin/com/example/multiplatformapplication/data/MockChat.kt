@@ -92,10 +92,36 @@ fun chatHeader(
     )
 }
 
+fun chatListingPhotoUrl(
+    conversation: Conversation,
+    listings: List<Listing>,
+): String? {
+    val listingId = conversation.listingId ?: return null
+    return listings
+        .firstOrNull { it.id == listingId }
+        ?.photoUrls
+        ?.firstOrNull()
+        ?.takeIf { it.isNotBlank() }
+}
+
 data class ChatPreview(
     val text: String?,
     val at: Long,
 )
+
+/**
+ * A thread with no preview is seen. A missing cursor counts as unseen, so a thread stays
+ * dotted until it is opened.
+ */
+fun isUnseen(
+    hasPreview: Boolean,
+    activityAt: Long,
+    readThrough: Long?,
+): Boolean {
+    if (!hasPreview) return false
+    val seenThrough = readThrough ?: return true
+    return activityAt > seenThrough
+}
 
 /** The latest line in a thread, counting a loaded offer ahead of older text. */
 fun chatPreview(

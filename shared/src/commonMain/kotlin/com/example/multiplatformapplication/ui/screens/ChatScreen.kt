@@ -1,6 +1,12 @@
 package com.example.multiplatformapplication.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,19 +17,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fitInside
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,18 +43,41 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.WindowInsetsRulers
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.data.chatHeader
+import com.example.multiplatformapplication.data.chatListingPhotoUrl
 import com.example.multiplatformapplication.data.chatPreview
 import com.example.multiplatformapplication.data.conversationsByRecentMessage
+import com.example.multiplatformapplication.data.isUnseen
 import com.example.multiplatformapplication.data.studentName
 import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
@@ -66,6 +99,10 @@ import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotTextField
 import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
+import io.kamel.image.KamelImage
+import io.kamel.image.asyncPainterResource
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 @Composable
@@ -77,19 +114,33 @@ fun ChatScreen(
     users: List<User>,
     viewerId: String,
     buyRequests: Map<String, List<BuyRequest>> = emptyMap(),
+    readThrough: Map<String, Long> = emptyMap(),
     error: String?,
     onOpen: (String) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val now = remember { Clock.System.now().toEpochMilliseconds() }
     val ordered = conversationsByRecentMessage(conversations, messages, buyRequests)
+    val listState = rememberLazyListState()
+    val openThread = rememberUpdatedState(onOpen)
+    var pivotId by remember { mutableStateOf<String?>(null) }
+    val band = rememberInboxRubberBand()
 
     Column(modifier.fillMaxSize()) {
-        Text(
-            "Chat",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text("Marketplace chats", style = MaterialTheme.typography.titleMedium)
+        }
         if (error != null) {
             Text(
                 error,
@@ -104,44 +155,57 @@ fun ChatScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(ordered, key = { it.id }) { conversation ->
-                val header = chatHeader(conversation, viewerId, users, listings, requests)
-                val preview =
-                    chatPreview(
-                        conversation,
-                        messages[conversation.id].orEmpty(),
-                        buyRequests[conversation.id].orEmpty(),
-                    )
-                val previewText = preview.text
-                val previewAt = preview.at
-                Card(onClick = { onOpen(conversation.id) }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(header.otherStudentName, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "${header.itemKind} · ${header.itemTitle}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+        Box(Modifier.weight(1f).clipToBounds()) {
+            LazyColumn(
+                state = listState,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .nestedScroll(band)
+                        .offset { IntOffset(0, band.stretch.roundToInt()) }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                val id = hitConversation(listState, down.position.y) ?: return@awaitEachGesture
+                                pivotId = id
+                                val origin = down.position
+                                var dragged = false
+                                val slop = viewConfiguration.touchSlop
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if ((change.position - origin).getDistance() > slop) dragged = true
+                                        if (!change.pressed) break
+                                    }
+                                } finally {
+                                    if (pivotId == id) pivotId = null
+                                }
+                                if (!dragged) openThread.value(id)
+                            }
+                        },
+                overscrollEffect = null,
+                contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+            ) {
+                items(ordered, key = { it.id }) { conversation ->
+                    val header = chatHeader(conversation, viewerId, users, listings, requests)
+                    val preview =
+                        chatPreview(
+                            conversation,
+                            messages[conversation.id].orEmpty(),
+                            buyRequests[conversation.id].orEmpty(),
                         )
-                        if (previewText != null) {
-                            Text(
-                                previewText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                formatTimeAgo(previewAt, now),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    val unseen = isUnseen(preview.text != null, preview.at, readThrough[conversation.id])
+                    ChatInboxRow(
+                        name = header.otherStudentName,
+                        itemTitle = header.itemTitle,
+                        photoUrl = chatListingPhotoUrl(conversation, listings),
+                        preview = preview.text,
+                        timeLabel = preview.text?.let { formatTimeAgo(preview.at, now) },
+                        unseen = unseen,
+                        highlighted = pivotId == conversation.id,
+                        onOpen = { onOpen(conversation.id) },
+                    )
                 }
             }
         }
@@ -347,6 +411,211 @@ fun ChatThreadScreen(
             canMessage = false,
         )
     }
+}
+
+@Composable
+private fun ChatInboxRow(
+    name: String,
+    itemTitle: String,
+    photoUrl: String?,
+    preview: String?,
+    timeLabel: String?,
+    unseen: Boolean,
+    highlighted: Boolean,
+    onOpen: () -> Unit,
+) {
+    val nameStyle = MaterialTheme.typography.titleMedium
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .semantics {
+                    role = Role.Button
+                    onClick {
+                        onOpen()
+                        true
+                    }
+                },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatListingThumb(photoUrl, itemTitle)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name,
+                    modifier = Modifier.weight(1f),
+                    style = nameStyle,
+                    fontWeight = if (unseen) FontWeight.Bold else nameStyle.fontWeight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (timeLabel != null) {
+                    Text(
+                        timeLabel,
+                        modifier = Modifier.padding(start = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Text(
+                itemTitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (preview != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        preview,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (unseen) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (unseen) {
+                        Box(
+                            Modifier
+                                .padding(start = 8.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .semantics { contentDescription = "Unseen" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatListingThumb(
+    url: String?,
+    description: String,
+) {
+    Box(
+        Modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (url.isNullOrBlank()) {
+            ChatPhotoPlaceholder()
+        } else {
+            KamelImage(
+                resource = { asyncPainterResource(data = url) },
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onLoading = { CircularProgressIndicator(Modifier.size(20.dp)) },
+                onFailure = { ChatPhotoPlaceholder() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatPhotoPlaceholder() {
+    Icon(
+        Icons.Filled.ShoppingCart,
+        contentDescription = null,
+        modifier = Modifier.size(24.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun hitConversation(
+    state: LazyListState,
+    y: Float,
+): String? {
+    val item =
+        state.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+            y >= info.offset && y < info.offset + info.size
+        } ?: return null
+    return item.key as? String
+}
+
+/** Web overscroll only clamps, so the inbox list stretches itself and springs back. */
+@Composable
+private fun rememberInboxRubberBand(): InboxRubberBand {
+    val maxPx = with(LocalDensity.current) { 96.dp.toPx() }
+    val band = remember { InboxRubberBand(maxPx) }
+    band.maxPx = maxPx
+    return band
+}
+
+private class InboxRubberBand(
+    var maxPx: Float,
+) : NestedScrollConnection {
+    var stretch by mutableFloatStateOf(0f)
+        private set
+
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        return Offset(0f, consumeReturn(available.y))
+    }
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+        stretch = damp(stretch, available.y, maxPx)
+        return Offset(0f, available.y)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        val from = stretch
+        if (from == 0f) return Velocity.Zero
+        animate(
+            initialValue = from,
+            targetValue = 0f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+        ) { value, _ ->
+            stretch = value
+        }
+        return available
+    }
+
+    private fun consumeReturn(delta: Float): Float {
+        val current = stretch
+        if (current == 0f || delta == 0f) return 0f
+        if (current > 0f && delta < 0f) {
+            val next = (current + delta).coerceAtLeast(0f)
+            stretch = next
+            return next - current
+        }
+        if (current < 0f && delta > 0f) {
+            val next = (current + delta).coerceAtMost(0f)
+            stretch = next
+            return next - current
+        }
+        return 0f
+    }
+}
+
+private fun damp(
+    current: Float,
+    delta: Float,
+    max: Float,
+): Float {
+    if (delta == 0f || max <= 0f) return current
+    val resistance = 1f + abs(current) / max
+    return (current + delta / resistance).coerceIn(-max, max)
 }
 
 @Composable

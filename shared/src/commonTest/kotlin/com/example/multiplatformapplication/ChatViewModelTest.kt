@@ -14,6 +14,7 @@ import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.state.ChatViewModel
+import com.example.multiplatformapplication.state.MemoryChatReadStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -311,6 +312,39 @@ class ChatViewModelTest {
             advanceUntilIdle()
             assertEquals(OfferStatus.ACCEPTED, viewModel.buyRequests["c"]?.single()?.status)
             assertEquals(1, viewModel.buyRequests["c"]?.size)
+            viewModel.close("c")
+        }
+
+    @Test
+    fun markReadMovesForwardAndSendingDoesTheSameForTheSignedInViewer() =
+        runTest {
+            val store = MemoryChatReadStore()
+            store.save("ada", mapOf("seen" to 4L))
+            store.save("bob", mapOf("other" to 7L))
+            val api = FakeConversationApi()
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this, store)
+
+            viewModel.markRead("", "seen", 20L)
+            assertTrue(viewModel.readThrough.isEmpty())
+
+            viewModel.ensureReads("ada")
+            assertEquals(4L, viewModel.readThrough["seen"])
+            viewModel.markRead("ada", "seen", 2L)
+            assertEquals(4L, viewModel.readThrough["seen"])
+            viewModel.markRead("ada", "seen", 9L)
+            assertEquals(9L, viewModel.readThrough["seen"])
+            viewModel.ensureReads("ada")
+            assertEquals(9L, viewModel.readThrough["seen"])
+            assertEquals(7L, store.load("bob")["other"])
+
+            viewModel.open("c")
+            advanceUntilIdle()
+            viewModel.send("c", "Hello")
+            advanceUntilIdle()
+            assertEquals(1L, viewModel.readThrough["c"])
+            assertEquals(1L, store.load("ada")["c"])
+            assertEquals(9L, store.load("ada")["seen"])
             viewModel.close("c")
         }
 }
