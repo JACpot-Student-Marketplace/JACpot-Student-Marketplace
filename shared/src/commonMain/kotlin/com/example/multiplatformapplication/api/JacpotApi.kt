@@ -2,13 +2,16 @@ package com.example.multiplatformapplication.api
 
 import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.AuthResponse
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.ChangePasswordRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.ListingStatusUpdate
 import com.example.multiplatformapplication.model.LoginRequest
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewMessage
@@ -18,6 +21,7 @@ import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.RequestStatusUpdate
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.decodeChatFrame
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -41,6 +45,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.json.Json
 
 class ApiException(
@@ -143,8 +148,36 @@ class JacpotApi(
                 setBody(message)
             }.bodyOrThrow()
 
-    /** Messages stored after this socket connects. History comes from [messages]. */
+    override suspend fun buyRequests(conversationId: String): List<BuyRequest> =
+        http.get("/conversations/$conversationId/buy-requests").bodyOrThrow()
+
+    override suspend fun sendBuyRequest(
+        conversationId: String,
+        request: NewBuyRequest,
+    ): BuyRequest =
+        http
+            .post("/conversations/$conversationId/buy-requests") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.bodyOrThrow()
+
+    override suspend fun acceptBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ): BuyRequest = http.post("/conversations/$conversationId/buy-requests/$offerId/accept").bodyOrThrow()
+
+    override suspend fun rejectBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ): BuyRequest = http.post("/conversations/$conversationId/buy-requests/$offerId/reject").bodyOrThrow()
+
+    /** Messages stored after this socket connects. Offer frames on the same socket are ignored here. */
     override fun liveMessages(conversationId: String): Flow<Message> =
+        chatFrames(conversationId).mapNotNull { event -> (event as? ChatEvent.Text)?.message }
+
+    override fun liveEvents(conversationId: String): Flow<ChatEvent> = chatFrames(conversationId)
+
+    private fun chatFrames(conversationId: String): Flow<ChatEvent> =
         flow {
             val sessionToken = token()?.takeIf { it.isNotBlank() } ?: return@flow
             http.webSocket(
@@ -153,8 +186,7 @@ class JacpotApi(
             ) {
                 for (frame in incoming) {
                     if (frame is Frame.Text) {
-                        val text = frame.data.decodeToString()
-                        this@flow.emit(Json.decodeFromString<Message>(text))
+                        emit(decodeChatFrame(frame.data.decodeToString()))
                     }
                 }
             }

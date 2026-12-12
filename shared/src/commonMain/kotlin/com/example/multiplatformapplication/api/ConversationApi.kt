@@ -1,11 +1,15 @@
 package com.example.multiplatformapplication.api
 
+import com.example.multiplatformapplication.model.BuyRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.User
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** The conversation calls the chat screen makes. */
 interface ConversationApi {
@@ -19,8 +23,28 @@ interface ConversationApi {
 
     fun liveMessages(conversationId: String): Flow<Message>
 
+    /** Text and offer frames on the same socket. Defaults to text frames from [liveMessages]. */
+    fun liveEvents(conversationId: String): Flow<ChatEvent> = liveMessages(conversationId).map { ChatEvent.Text(it) }
+
     suspend fun sendMessage(
         conversationId: String,
         message: NewMessage,
     ): Message
+
+    suspend fun buyRequests(conversationId: String): List<BuyRequest> = emptyList()
+
+    suspend fun sendBuyRequest(
+        conversationId: String,
+        request: NewBuyRequest,
+    ): BuyRequest = error("sendBuyRequest is not implemented")
+
+    suspend fun acceptBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ): BuyRequest = error("acceptBuyRequest is not implemented")
+
+    suspend fun rejectBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ): BuyRequest = error("rejectBuyRequest is not implemented")
 }

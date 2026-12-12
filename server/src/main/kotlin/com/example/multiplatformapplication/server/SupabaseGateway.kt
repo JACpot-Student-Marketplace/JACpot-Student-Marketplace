@@ -1,16 +1,20 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.buyRequestPreview
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
@@ -484,19 +488,110 @@ class SupabaseGateway(
             }
         if (!response.status.isSuccess()) error("Could not send message (${response.status.value})")
         val saved = response.body<List<MessageRow>>().first().toMessage()
+        touchConversation(conversationId, createdAtText, body)
+        return saved
+    }
+
+    override suspend fun buyRequests(conversationId: String): List<BuyRequest> {
+        val response =
+            http.get("$rest/buy_requests") {
+                parameter("select", BUY_REQUEST_COLUMNS)
+                parameter("conversation_id", "eq.$conversationId")
+                parameter("order", "created_at.asc")
+            }
+        if (!response.status.isSuccess()) error("Could not load buy requests (${response.status.value})")
+        return response.body<List<BuyRequestRow>>().map { it.toBuyRequest() }
+    }
+
+    override suspend fun buyRequest(
+        conversationId: String,
+        id: String,
+    ): BuyRequest? {
+        val response =
+            http.get("$rest/buy_requests") {
+                parameter("select", BUY_REQUEST_COLUMNS)
+                parameter("conversation_id", "eq.$conversationId")
+                parameter("id", "eq.$id")
+                parameter("limit", "1")
+            }
+        if (response.status == HttpStatusCode.BadRequest) return null
+        if (!response.status.isSuccess()) error("Could not load buy request (${response.status.value})")
+        return response.body<List<BuyRequestRow>>().firstOrNull()?.toBuyRequest()
+    }
+
+    override suspend fun addBuyRequest(
+        conversationId: String,
+        buyerId: String,
+        priceCents: Long,
+        meetupZone: MeetupZone,
+        createdAt: Long,
+    ): BuyRequest? {
+        if (conversation(conversationId) == null) return null
+        val createdAtText = Instant.ofEpochMilli(createdAt).toString()
+        val response =
+            http.post("$rest/buy_requests") {
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BuyRequestInsert(
+                        conversationId = conversationId,
+                        buyerId = buyerId,
+                        priceCents = priceCents,
+                        meetupZone = meetupZone,
+                        createdAt = createdAtText,
+                    ),
+                )
+            }
+        if (!response.status.isSuccess()) error("Could not send buy request (${response.status.value})")
+        val saved = response.body<List<BuyRequestRow>>().first().toBuyRequest()
+        touchConversation(conversationId, createdAtText, buyRequestPreview(saved))
+        return saved
+    }
+
+    override suspend fun decideBuyRequest(
+        conversationId: String,
+        id: String,
+        status: OfferStatus,
+        decidedAt: Long,
+    ): BuyRequest? {
+        val decidedAtText = Instant.ofEpochMilli(decidedAt).toString()
+        val response =
+            http.patch("$rest/buy_requests") {
+                parameter("id", "eq.$id")
+                parameter("conversation_id", "eq.$conversationId")
+                parameter("status", "eq.${OfferStatus.PENDING.name}")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    buildJsonObject {
+                        put("status", status.name)
+                        put("decided_at", decidedAtText)
+                    },
+                )
+            }
+        if (!response.status.isSuccess()) error("Could not update buy request (${response.status.value})")
+        val saved = response.body<List<BuyRequestRow>>().firstOrNull()?.toBuyRequest() ?: return null
+        touchConversation(conversationId, decidedAtText, buyRequestPreview(saved))
+        return saved
+    }
+
+    private suspend fun touchConversation(
+        conversationId: String,
+        atText: String,
+        body: String,
+    ) {
         val stamp =
             http.patch("$rest/conversations") {
                 parameter("id", "eq.$conversationId")
                 contentType(ContentType.Application.Json)
                 setBody(
                     buildJsonObject {
-                        put("last_message_at", createdAtText)
+                        put("last_message_at", atText)
                         put("last_message_body", body)
                     },
                 )
             }
         if (!stamp.status.isSuccess()) error("Could not update conversation (${stamp.status.value})")
-        return saved
     }
 
     private suspend fun findConversation(
@@ -776,6 +871,43 @@ private data class MessageInsert(
     val body: String,
     @SerialName("created_at") val createdAt: String,
 )
+
+private const val BUY_REQUEST_COLUMNS =
+    "id,conversation_id,buyer_id,price_cents,meetup_zone,status,created_at,decided_at"
+
+@Serializable
+private data class BuyRequestInsert(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("buyer_id") val buyerId: String,
+    @SerialName("price_cents") val priceCents: Long,
+    @SerialName("meetup_zone") val meetupZone: MeetupZone,
+    val status: OfferStatus = OfferStatus.PENDING,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+private data class BuyRequestRow(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("buyer_id") val buyerId: String,
+    @SerialName("price_cents") val priceCents: Long,
+    @SerialName("meetup_zone") val meetupZone: MeetupZone,
+    val status: OfferStatus,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("decided_at") val decidedAt: String? = null,
+) {
+    fun toBuyRequest(): BuyRequest =
+        BuyRequest(
+            id = id,
+            conversationId = conversationId,
+            buyerId = buyerId,
+            priceCents = priceCents,
+            meetupZone = meetupZone,
+            status = status,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+            decidedAt = decidedAt?.let { Instant.parse(it).toEpochMilli() },
+        )
+}
 
 @Serializable
 private data class MessageRow(
