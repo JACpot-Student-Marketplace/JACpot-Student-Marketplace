@@ -223,6 +223,10 @@ fun Router() {
                                 onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },
                                 onAcceptBuyRequest = { offerId -> chat.acceptBuyRequest(key.conversationId, offerId) },
                                 onRejectBuyRequest = { offerId -> chat.rejectBuyRequest(key.conversationId, offerId) },
+                                onViewMoreItems = {
+                                    navigator.popUntil(HomeScreenKey)
+                                    navigator.navigate(MarketplaceScreenKey)
+                                },
                                 onBack = { navigator.pop() },
                             )
                         }
