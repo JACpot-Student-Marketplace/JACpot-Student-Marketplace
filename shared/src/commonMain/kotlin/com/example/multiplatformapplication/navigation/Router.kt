@@ -1,8 +1,12 @@
 package com.example.multiplatformapplication.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -124,8 +128,8 @@ fun Router() {
     }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
-        Column(Modifier.fillMaxSize()) {
-            if (auth.session != null && backStack.lastOrNull() != HomeScreenKey) AccountMenu()
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+            if (auth.session != null && backStack.lastOrNull() == CreateScreenKey) AccountMenu()
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -147,7 +151,10 @@ fun Router() {
                         }
                         entry<RequestsScreenKey> {
                             Shell(RequestsScreenKey, navigator) {
-                                LaunchedEffect(Unit) { requests.refresh() }
+                                LaunchedEffect(Unit) {
+                                    requests.refresh()
+                                    listings.refresh() // poster names
+                                }
                                 RequestsScreen(
                                     requests = requests.requests,
                                     currentUserId = auth.session?.user?.id,
@@ -287,5 +294,14 @@ private fun Shell(
             if (key != HomeScreenKey) navigator.navigate(key)
         }
     },
-    content = content,
+    content = {
+        if (current == HomeScreenKey || LocalAuth.current.session == null) {
+            content()
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                AccountMenu()
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            }
+        }
+    },
 )
