@@ -3,6 +3,10 @@ package com.example.multiplatformapplication.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -246,7 +250,7 @@ fun ChatThreadScreen(
     val requestState = LocalRequests.current
     val now = remember { Clock.System.now().toEpochMilliseconds() }
     val listState = rememberLazyListState()
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(conversation?.id) { mutableStateOf("") }
     var composingOffer by remember(conversation?.id) { mutableStateOf(false) }
     var attachMenu by remember(conversation?.id) { mutableStateOf(false) }
     var showItem by remember { mutableStateOf(false) }
@@ -916,16 +920,43 @@ private fun MessageBubble(
 
 @Composable
 private fun TypingBubble() {
+    val animation = rememberInfiniteTransition()
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         shape = MaterialTheme.shapes.medium,
     ) {
-        Text(
-            "···",
+        Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(3) { index ->
+                val dotAlpha by
+                    animation.animateFloat(
+                        initialValue = 0.3f,
+                        targetValue = 0.3f,
+                        animationSpec =
+                            infiniteRepeatable(
+                                animation =
+                                    keyframes {
+                                        durationMillis = 1_200
+                                        0.3f at 0
+                                        0.3f at index * 160
+                                        1f at index * 160 + 160
+                                        0.3f at index * 160 + 320
+                                        0.3f at 1_200
+                                    },
+                            ),
+                    )
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .graphicsLayer { alpha = dotAlpha }
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+                )
+            }
+        }
     }
 }
 

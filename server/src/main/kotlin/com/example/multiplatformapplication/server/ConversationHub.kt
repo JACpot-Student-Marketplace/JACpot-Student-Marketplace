@@ -48,8 +48,9 @@ class ConversationHub {
     suspend fun publishTypingExcept(
         conversationId: String,
         sender: WebSocketSession,
+        active: Boolean,
     ) {
-        send(conversationId, typingFrame(), except = sender)
+        send(conversationId, typingFrame(active), except = sender)
     }
 
     suspend fun publishRead(

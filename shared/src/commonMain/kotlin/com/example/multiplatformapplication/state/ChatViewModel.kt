@@ -29,7 +29,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 class ChatViewModel(
     private val api: ConversationApi,
@@ -68,10 +67,11 @@ class ChatViewModel(
 
     private var liveJob: Job? = null
     private var inboxJob: Job? = null
+    private var typingHeartbeat: Job? = null
     private var typingSilence: Job? = null
     private var openConversationId: String? = null
     private var liveOut: MutableSharedFlow<String>? = null
-    private var lastTypingAt: Long = 0L
+    private var composing = false
     private var boundViewerId: String? = null
     private var loadedFor: String? = null
 
@@ -100,16 +100,23 @@ class ChatViewModel(
         notifyPeerRead(conversationId, at)
     }
 
-    /** While the draft has text, tell the other student at most once every couple of seconds. */
+    /** Keeps the other student's indicator alive while this viewer has a non-empty draft. */
     fun noteTyping(active: Boolean) {
+        if (active == composing) return
+        composing = active
+        typingHeartbeat?.cancel()
+        typingHeartbeat = null
         if (!active) {
-            lastTypingAt = 0L
+            liveOut?.tryEmit(typingFrame(active = false))
             return
         }
-        val now = Clock.System.now().toEpochMilliseconds()
-        if (now - lastTypingAt < TYPING_GAP_MS) return
-        lastTypingAt = now
-        if (liveOut?.tryEmit(typingFrame()) != true) lastTypingAt = 0L
+        typingHeartbeat =
+            workScope.launch {
+                while (isActive && composing) {
+                    liveOut?.emit(typingFrame(active = true))
+                    delay(TYPING_GAP_MS)
+                }
+            }
     }
 
     fun refresh() =
@@ -182,7 +189,9 @@ class ChatViewModel(
         openConversationId = conversationId
         peerTyping = false
         peerReadAt = null
-        lastTypingAt = 0L
+        typingHeartbeat?.cancel()
+        typingHeartbeat = null
+        composing = false
         val outgoing =
             MutableSharedFlow<String>(
                 extraBufferCapacity = 64,
@@ -192,16 +201,16 @@ class ChatViewModel(
         liveJob =
             workScope.launch {
                 error = null
-                try {
-                    showHistory(conversationId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: ApiException) {
-                    error = e.message
-                    return@launch
-                } catch (_: Throwable) {
-                    error = "Could not reach JACpot. Try again."
-                    return@launch
+                launch {
+                    try {
+                        showHistory(conversationId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        error = e.message
+                    } catch (_: Throwable) {
+                        error = "Could not reach JACpot. Try again."
+                    }
                 }
                 while (isActive) {
                     readThrough[conversationId]?.let { outgoing.tryEmit(readRequestFrame(it)) }
@@ -220,7 +229,9 @@ class ChatViewModel(
                                     val merged = mergeBuyRequest(buyRequests[conversationId].orEmpty(), incoming.buyRequest)
                                     buyRequests = buyRequests + (conversationId to merged)
                                 }
-                                ChatEvent.Typing -> showPeerTyping()
+                                is ChatEvent.Typing -> {
+                                    if (incoming.active) showPeerTyping() else hidePeerTyping()
+                                }
                                 is ChatEvent.Read -> {
                                     if (incoming.userId.isNotEmpty() && incoming.userId != boundViewerId) {
                                         val seen = peerReadAt ?: Long.MIN_VALUE
@@ -236,12 +247,14 @@ class ChatViewModel(
                     }
                     if (!isActive) break
                     delay(1_000)
-                    try {
-                        showHistory(conversationId)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // Keep the messages already shown and try the socket again.
+                    launch {
+                        try {
+                            showHistory(conversationId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Keep the messages already shown while the socket reconnects.
+                        }
                     }
                 }
             }
@@ -255,6 +268,12 @@ class ChatViewModel(
                 delay(TYPING_HOLD_MS)
                 peerTyping = false
             }
+    }
+
+    private fun hidePeerTyping() {
+        typingSilence?.cancel()
+        typingSilence = null
+        peerTyping = false
     }
 
     private fun notifyPeerRead(
@@ -279,10 +298,18 @@ class ChatViewModel(
             }
         }
         val history = api.messages(conversationId).sortedBy { it.createdAt }
-        messages = messages + (conversationId to history)
+        val mergedMessages =
+            history.fold(messages[conversationId].orEmpty()) { current, incoming ->
+                mergeMessage(current, incoming)
+            }
+        messages = messages + (conversationId to mergedMessages)
         try {
             val offers = api.buyRequests(conversationId).sortedBy { it.createdAt }
-            buyRequests = buyRequests + (conversationId to offers)
+            val mergedOffers =
+                offers.fold(buyRequests[conversationId].orEmpty()) { current, incoming ->
+                    mergeBuyRequest(current, incoming)
+                }
+            buyRequests = buyRequests + (conversationId to mergedOffers)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -298,12 +325,14 @@ class ChatViewModel(
         if (openConversationId != conversationId) return
         liveJob?.cancel()
         liveJob = null
+        typingHeartbeat?.cancel()
+        typingHeartbeat = null
         typingSilence?.cancel()
         typingSilence = null
         liveOut = null
         openConversationId = null
         peerTyping = false
-        lastTypingAt = 0L
+        composing = false
     }
 
     fun send(

@@ -274,9 +274,14 @@ class ConversationRouteTest {
             val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
             val bobSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${bob.token}")
 
-            bobSocket.send(Frame.Text("""{"type":"typing"}"""))
+            bobSocket.send(Frame.Text("""{"type":"typing","active":true}"""))
             assertEquals(
-                ChatEvent.Typing,
+                ChatEvent.Typing(active = true),
+                decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
+            )
+            bobSocket.send(Frame.Text("""{"type":"typing","active":false}"""))
+            assertEquals(
+                ChatEvent.Typing(active = false),
                 decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
             )
             assertNull(withTimeoutOrNull(300) { bobSocket.incoming.receive() })
