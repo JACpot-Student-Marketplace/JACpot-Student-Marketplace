@@ -10,6 +10,7 @@ import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.ListingStatusUpdate
 import com.example.multiplatformapplication.model.LoginRequest
+import com.example.multiplatformapplication.model.MarkReadRequest
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
@@ -45,6 +46,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
@@ -184,24 +186,36 @@ class JacpotApi(
         outgoing: Flow<String>,
     ): Flow<ChatEvent> = chatFrames(conversationId, outgoing)
 
+    override suspend fun markConversationRead(
+        conversationId: String,
+        at: Long,
+    ) {
+        http
+            .post("/conversations/$conversationId/read") {
+                contentType(ContentType.Application.Json)
+                setBody(MarkReadRequest(at))
+            }.requireSuccess()
+    }
+
     private fun chatFrames(
         conversationId: String,
-        outgoing: Flow<String>,
+        framesToSend: Flow<String>,
     ): Flow<ChatEvent> =
         flow {
             val sessionToken = token()?.takeIf { it.isNotBlank() } ?: return@flow
             http.webSocket(
-                path = "conversations/$conversationId/live",
+                path = "/conversations/$conversationId/live",
                 request = { url.parameters.append("token", sessionToken) },
             ) {
                 val sending =
                     launch {
-                        outgoing.collect { text -> send(Frame.Text(text)) }
+                        framesToSend.collect { text -> send(Frame.Text(text)) }
                     }
                 try {
                     for (frame in incoming) {
                         if (frame is Frame.Text) {
-                            emit(decodeChatFrame(frame.data.decodeToString()))
+                            val event = runCatching { decodeChatFrame(frame.readText()) }.getOrNull() ?: continue
+                            emit(event)
                         }
                     }
                 } finally {

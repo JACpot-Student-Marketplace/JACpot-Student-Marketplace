@@ -5,6 +5,7 @@ import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.MarkReadRequest
 import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
@@ -89,6 +90,22 @@ fun Route.conversationRoutes(
     get("/conversations/{id}") {
         val conversation = participantConversation(store) ?: return@get
         call.respond(conversation)
+    }
+
+    post("/conversations/{id}/read") {
+        val conversation = participantConversation(store) ?: return@post
+        val student = call.principal<StudentPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+        val body = call.receive<MarkReadRequest>()
+        if (body.at <= 0L) {
+            return@post call.respond(HttpStatusCode.BadRequest, ApiError("Read cursor needs a time."))
+        }
+        val saved =
+            runCatching { store.markRead(conversation.id, student.userId, body.at) }.getOrNull()
+                ?: conversation
+        val stored =
+            if (student.userId == saved.buyerId) saved.buyerLastReadAt else saved.sellerLastReadAt
+        hub.publishRead(conversation.id, student.userId, stored ?: body.at)
+        call.respond(saved)
     }
 
     get("/conversations/{id}/messages") {
@@ -222,13 +239,14 @@ fun Route.conversationLiveRoute(
                 when (val event = runCatching { decodeChatFrame(frame.readText()) }.getOrNull()) {
                     is ChatEvent.Typing -> hub.publishTypingExcept(conversation.id, this)
                     is ChatEvent.Read -> {
-                        val saved = store.markRead(conversation.id, student.userId, event.at) ?: continue
+                        val saved =
+                            runCatching { store.markRead(conversation.id, student.userId, event.at) }.getOrNull()
                         val stored =
-                            if (student.userId == saved.buyerId) {
-                                saved.buyerLastReadAt
-                            } else {
-                                saved.sellerLastReadAt
-                            } ?: event.at
+                            when {
+                                saved == null -> event.at
+                                student.userId == saved.buyerId -> saved.buyerLastReadAt ?: event.at
+                                else -> saved.sellerLastReadAt ?: event.at
+                            }
                         hub.publishRead(conversation.id, student.userId, stored)
                     }
                     else -> Unit

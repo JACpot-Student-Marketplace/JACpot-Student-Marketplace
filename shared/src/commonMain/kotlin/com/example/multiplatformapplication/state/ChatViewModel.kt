@@ -24,6 +24,7 @@ import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
@@ -96,7 +97,7 @@ class ChatViewModel(
         val next = readThrough + (conversationId to at)
         readThrough = next
         readStore.save(viewerId, next)
-        if (conversationId == openConversationId) liveOut?.tryEmit(readRequestFrame(at))
+        notifyPeerRead(conversationId, at)
     }
 
     /** While the draft has text, tell the other student at most once every couple of seconds. */
@@ -108,7 +109,7 @@ class ChatViewModel(
         val now = Clock.System.now().toEpochMilliseconds()
         if (now - lastTypingAt < TYPING_GAP_MS) return
         lastTypingAt = now
-        liveOut?.tryEmit(typingFrame())
+        if (liveOut?.tryEmit(typingFrame()) != true) lastTypingAt = 0L
     }
 
     fun refresh() =
@@ -182,7 +183,11 @@ class ChatViewModel(
         peerTyping = false
         peerReadAt = null
         lastTypingAt = 0L
-        val outgoing = MutableSharedFlow<String>(replay = 8, extraBufferCapacity = 8)
+        val outgoing =
+            MutableSharedFlow<String>(
+                extraBufferCapacity = 64,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
         liveOut = outgoing
         liveJob =
             workScope.launch {
@@ -199,6 +204,7 @@ class ChatViewModel(
                     return@launch
                 }
                 while (isActive) {
+                    readThrough[conversationId]?.let { outgoing.tryEmit(readRequestFrame(it)) }
                     try {
                         api.liveEvents(conversationId, outgoing).collect { incoming ->
                             when (incoming) {
@@ -251,7 +257,27 @@ class ChatViewModel(
             }
     }
 
+    private fun notifyPeerRead(
+        conversationId: String,
+        at: Long,
+    ) {
+        if (conversationId != openConversationId) return
+        liveOut?.tryEmit(readRequestFrame(at))
+        workScope.launch {
+            runCatching { api.markConversationRead(conversationId, at) }
+        }
+    }
+
     private suspend fun showHistory(conversationId: String) {
+        if (users.isEmpty()) {
+            try {
+                users = api.users()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Receipts can still use a generated glyph from the other student's id.
+            }
+        }
         val history = api.messages(conversationId).sortedBy { it.createdAt }
         messages = messages + (conversationId to history)
         try {

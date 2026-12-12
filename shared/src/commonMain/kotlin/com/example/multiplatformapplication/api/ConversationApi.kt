@@ -33,6 +33,13 @@ interface ConversationApi {
         outgoing: Flow<String> = emptyFlow(),
     ): Flow<ChatEvent> = liveMessages(conversationId).map { ChatEvent.Text(it) }
 
+    /** Tells the server this student has read through [at]. Missing on older servers is ignored. */
+    suspend fun markConversationRead(
+        conversationId: String,
+        at: Long,
+    ) {
+    }
+
     suspend fun sendMessage(
         conversationId: String,
         message: NewMessage,

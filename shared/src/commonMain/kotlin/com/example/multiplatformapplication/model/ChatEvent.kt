@@ -2,10 +2,12 @@ package com.example.multiplatformapplication.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
 sealed interface ChatEvent {
@@ -27,6 +29,13 @@ sealed interface ChatEvent {
 
 private val chatFrameJson = Json { ignoreUnknownKeys = true }
 
+private fun jsonLong(value: JsonElement?): Long? {
+    val primitive = value as? JsonPrimitive ?: return null
+    return primitive.longOrNull
+        ?: primitive.contentOrNull?.toLongOrNull()
+        ?: primitive.doubleOrNull?.toLong()
+}
+
 /** Message frames stay a plain [Message]. An offer frame is a plain [BuyRequest], told apart by meetupZone. */
 fun decodeChatFrame(text: String): ChatEvent {
     val element = chatFrameJson.parseToJsonElement(text)
@@ -36,7 +45,7 @@ fun decodeChatFrame(text: String): ChatEvent {
         "read" ->
             ChatEvent.Read(
                 userId = (obj["userId"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
-                at = (obj["at"] as? JsonPrimitive)?.longOrNull ?: error("Read frame needs at"),
+                at = jsonLong(obj["at"]) ?: error("Read frame needs at"),
             )
         else ->
             if ("meetupZone" in obj) {

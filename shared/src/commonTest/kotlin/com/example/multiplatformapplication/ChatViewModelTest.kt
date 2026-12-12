@@ -19,7 +19,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -350,6 +353,23 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun typingAndReadGoOutOnTheOpenSocket() =
+        runTest {
+            val api = FakeConversationApi()
+            api.events = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.ensureReads("ada")
+            viewModel.open("c")
+            advanceUntilIdle()
+            viewModel.noteTyping(true)
+            viewModel.markRead("ada", "c", 40L)
+            advanceUntilIdle()
+            assertTrue(api.capturedOutgoing.any { it.contains("\"type\":\"typing\"") })
+            assertTrue(api.capturedOutgoing.any { it.contains("\"at\":40") })
+            viewModel.close("c")
+        }
+
+    @Test
     fun watchInboxReplacesTheListAndAFailedPollLeavesItAlone() =
         runTest {
             val api = FakeConversationApi()
@@ -425,6 +445,7 @@ private class FakeConversationApi : ConversationApi {
     var acceptCalls: Int = 0
     var rejectCalls: Int = 0
     var events: Flow<ChatEvent>? = null
+    val capturedOutgoing = mutableListOf<String>()
     var inbox: List<Conversation> = emptyList()
     var inboxError: Throwable? = null
 
@@ -455,7 +476,12 @@ private class FakeConversationApi : ConversationApi {
     override fun liveEvents(
         conversationId: String,
         outgoing: Flow<String>,
-    ): Flow<ChatEvent> = events ?: super.liveEvents(conversationId, outgoing)
+    ): Flow<ChatEvent> =
+        channelFlow {
+            launch { outgoing.collect { capturedOutgoing += it } }
+            val source = events ?: live.map { ChatEvent.Text(it) }
+            source.collect { send(it) }
+        }
 
     override suspend fun buyRequests(conversationId: String): List<BuyRequest> {
         offerError?.let { throw it }

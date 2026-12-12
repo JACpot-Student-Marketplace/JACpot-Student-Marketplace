@@ -299,6 +299,37 @@ class ConversationRouteTest {
     }
 
     @Test
+    fun aReadPostIsStoredAndBroadcast() {
+        val store = InMemoryStudentStore()
+        testApplication {
+            application { module(store, PasswordHasher(cost = 4)) }
+            val sockets = createClient { install(WebSockets) }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
+
+            val marked =
+                send(
+                    HttpCall.Post,
+                    "/conversations/${conversation.id}/read",
+                    bob.token,
+                    """{"at":80}""",
+                )
+            assertEquals(HttpStatusCode.OK, marked.status)
+            val read =
+                assertIs<ChatEvent.Read>(
+                    decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
+                )
+            assertEquals(bob.user.id, read.userId)
+            assertEquals(80L, read.at)
+            adaSocket.close()
+        }
+    }
+
+    @Test
     fun aThirdStudentCannotReceiveLiveMessages() {
         val store = InMemoryStudentStore()
         testApplication {

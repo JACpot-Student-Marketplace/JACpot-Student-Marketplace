@@ -192,7 +192,8 @@ fun Router() {
                                 listings.refresh()
                                 requests.refresh()
                             }
-                            DisposableEffect(key.conversationId) {
+                            DisposableEffect(key.conversationId, viewerId) {
+                                if (viewerId.isNotEmpty()) chat.ensureReads(viewerId)
                                 chat.open(key.conversationId)
                                 onDispose { chat.close(key.conversationId) }
                             }

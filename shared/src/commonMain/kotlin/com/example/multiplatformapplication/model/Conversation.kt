@@ -22,3 +22,9 @@ data class NewConversation(
     val listingId: String? = null,
     val requestId: String? = null,
 )
+
+/** How far this student has read in a conversation. */
+@Serializable
+data class MarkReadRequest(
+    val at: Long,
+)

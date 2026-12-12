@@ -268,7 +268,11 @@ fun ChatThreadScreen(
     var sawHistory by remember { mutableStateOf(false) }
     val rowCount = timeline.size + if (peerTyping) 1 else 0
     val otherId = conversation?.let { if (it.buyerId == viewerId) it.sellerId else it.buyerId }
-    val otherUser = otherId?.let { id -> users.firstOrNull { it.id == id } }
+    val otherUser =
+        otherId?.let { id ->
+            users.firstOrNull { it.id == id }
+                ?: User(id = id, firstName = " ", lastName = " ", email = "", createdAt = 0L)
+        }
     val receiptId =
         if (peerReadAt == null) {
             null
@@ -868,6 +872,8 @@ private fun MessageBubble(
     val rise = remember { Animatable(if (sendOff) with(density) { 36.dp.toPx() } else 0f) }
     LaunchedEffect(sendOff) {
         if (!sendOff) return@LaunchedEffect
+        scale.snapTo(0.55f)
+        rise.snapTo(with(density) { 36.dp.toPx() })
         launch {
             scale.animateTo(
                 1f,
