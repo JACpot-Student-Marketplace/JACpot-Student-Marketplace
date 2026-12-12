@@ -13,3 +13,10 @@ data class BuyRequest(
     val createdAt: Long,
     val decidedAt: Long? = null,
 )
+
+/** Body of create-offer. The server sets the buyer, the status, and the time. */
+@Serializable
+data class NewBuyRequest(
+    val priceCents: Long,
+    val meetupZone: MeetupZone,
+)

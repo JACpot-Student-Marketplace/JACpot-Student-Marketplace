@@ -20,8 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
+import com.example.multiplatformapplication.model.ChangePasswordRequest
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.validatePhotoUrl
+import com.example.multiplatformapplication.navigation.LocalAuth
 import com.example.multiplatformapplication.ui.components.Avatar
 import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.ChangePasswordDialog
@@ -53,6 +55,7 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
 ) {
     var changingPhoto by remember { mutableStateOf(false) }
+    val auth = LocalAuth.current
     var editingName by remember { mutableStateOf(false) }
     var changingPassword by remember { mutableStateOf(false) }
 
@@ -80,7 +83,12 @@ fun ProfileScreen(
     if (changingPhoto) {
         EditPhotoDialog(user = user, onDismiss = { changingPhoto = false }, onSave = onSavePhoto)
     }
-    if (changingPassword) ChangePasswordDialog(onDismiss = { changingPassword = false })
+    if (changingPassword) {
+        ChangePasswordDialog(
+            onDismiss = { changingPassword = false },
+            onSubmit = { current, new -> auth.api.changePassword(ChangePasswordRequest(current, new)) },
+        )
+    }
 }
 
 @Composable

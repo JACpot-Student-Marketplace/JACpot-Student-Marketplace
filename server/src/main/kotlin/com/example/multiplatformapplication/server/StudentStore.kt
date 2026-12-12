@@ -1,11 +1,14 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
@@ -77,6 +80,29 @@ interface StudentStore {
         body: String,
         createdAt: Long,
     ): Message?
+
+    suspend fun buyRequests(conversationId: String): List<BuyRequest>
+
+    suspend fun buyRequest(
+        conversationId: String,
+        id: String,
+    ): BuyRequest?
+
+    suspend fun addBuyRequest(
+        conversationId: String,
+        buyerId: String,
+        priceCents: Long,
+        meetupZone: MeetupZone,
+        createdAt: Long,
+    ): BuyRequest?
+
+    /** Updates a pending offer. Returns null when it is missing or already decided. */
+    suspend fun decideBuyRequest(
+        conversationId: String,
+        id: String,
+        status: OfferStatus,
+        decidedAt: Long,
+    ): BuyRequest?
 
     suspend fun requests(): List<Request>
 

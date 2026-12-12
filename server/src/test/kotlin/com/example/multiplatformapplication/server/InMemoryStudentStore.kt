@@ -1,14 +1,18 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.buyRequestPreview
 import java.util.UUID
 
 class InMemoryStudentStore : StudentStore {
@@ -155,6 +159,7 @@ class InMemoryStudentStore : StudentStore {
 
     private val conversationRows = mutableListOf<Conversation>()
     private val messageRows = mutableListOf<Message>()
+    private val buyRequestRows = mutableListOf<BuyRequest>()
 
     override suspend fun openConversation(
         listingId: String?,
@@ -188,7 +193,9 @@ class InMemoryStudentStore : StudentStore {
 
     override suspend fun conversationsFor(userId: String): List<Conversation> =
         synchronized(lock) {
-            conversationRows.filter { it.buyerId == userId || it.sellerId == userId }
+            conversationRows
+                .filter { it.buyerId == userId || it.sellerId == userId }
+                .sortedByDescending { it.lastMessageAt }
         }
 
     override suspend fun conversation(id: String): Conversation? = synchronized(lock) { conversationRows.find { it.id == id } }
@@ -216,9 +223,81 @@ class InMemoryStudentStore : StudentStore {
                     createdAt = createdAt,
                 )
             messageRows += message
-            conversationRows[index] = conversationRows[index].copy(lastMessageAt = createdAt)
+            conversationRows[index] =
+                conversationRows[index].copy(
+                    lastMessageAt = createdAt,
+                    lastMessageBody = body,
+                )
             message
         }
+
+    override suspend fun buyRequests(conversationId: String): List<BuyRequest> =
+        synchronized(lock) {
+            buyRequestRows.filter { it.conversationId == conversationId }.sortedBy { it.createdAt }
+        }
+
+    override suspend fun buyRequest(
+        conversationId: String,
+        id: String,
+    ): BuyRequest? =
+        synchronized(lock) {
+            buyRequestRows.find { it.conversationId == conversationId && it.id == id }
+        }
+
+    override suspend fun addBuyRequest(
+        conversationId: String,
+        buyerId: String,
+        priceCents: Long,
+        meetupZone: MeetupZone,
+        createdAt: Long,
+    ): BuyRequest? =
+        synchronized(lock) {
+            val index = conversationRows.indexOfFirst { it.id == conversationId }
+            if (index < 0) return null
+            val created =
+                BuyRequest(
+                    id = UUID.randomUUID().toString(),
+                    conversationId = conversationId,
+                    buyerId = buyerId,
+                    priceCents = priceCents,
+                    meetupZone = meetupZone,
+                    status = OfferStatus.PENDING,
+                    createdAt = createdAt,
+                )
+            buyRequestRows += created
+            stamp(index, createdAt, buyRequestPreview(created))
+            created
+        }
+
+    override suspend fun decideBuyRequest(
+        conversationId: String,
+        id: String,
+        status: OfferStatus,
+        decidedAt: Long,
+    ): BuyRequest? =
+        synchronized(lock) {
+            val index = buyRequestRows.indexOfFirst { it.conversationId == conversationId && it.id == id }
+            if (index < 0) return null
+            val current = buyRequestRows[index]
+            if (current.status != OfferStatus.PENDING) return null
+            val updated = current.copy(status = status, decidedAt = decidedAt)
+            buyRequestRows[index] = updated
+            val conversationIndex = conversationRows.indexOfFirst { it.id == conversationId }
+            if (conversationIndex >= 0) stamp(conversationIndex, decidedAt, buyRequestPreview(updated))
+            updated
+        }
+
+    private fun stamp(
+        conversationIndex: Int,
+        at: Long,
+        body: String,
+    ) {
+        conversationRows[conversationIndex] =
+            conversationRows[conversationIndex].copy(
+                lastMessageAt = at,
+                lastMessageBody = body,
+            )
+    }
 
     private fun change(
         id: String,

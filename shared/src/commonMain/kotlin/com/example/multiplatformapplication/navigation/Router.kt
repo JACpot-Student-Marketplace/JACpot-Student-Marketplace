@@ -27,9 +27,9 @@ import com.example.multiplatformapplication.ui.screens.ChatThreadScreen
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
 import com.example.multiplatformapplication.ui.screens.CreateRequestScreen
 import com.example.multiplatformapplication.ui.screens.CreateSellItemForm
+import com.example.multiplatformapplication.ui.screens.HomeScreen
 import com.example.multiplatformapplication.ui.screens.LoginScreen
 import com.example.multiplatformapplication.ui.screens.MarketplaceScreen
-import com.example.multiplatformapplication.ui.screens.PlaceholderScreen
 import com.example.multiplatformapplication.ui.screens.ProfileScreen
 import com.example.multiplatformapplication.ui.screens.RequestsScreen
 import kotlinx.serialization.Serializable
@@ -120,7 +120,7 @@ fun Router() {
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         Column(Modifier.fillMaxSize()) {
-            if (auth.session != null) AccountMenu()
+            if (auth.session != null && backStack.lastOrNull() != HomeScreenKey) AccountMenu()
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -128,7 +128,12 @@ fun Router() {
                 entryProvider =
                     entryProvider {
                         entry<LoginScreenKey> { LoginScreen() }
-                        entry<HomeScreenKey> { Shell(HomeScreenKey, navigator) { PlaceholderScreen("Home") } }
+                        entry<HomeScreenKey> {
+                            Shell(HomeScreenKey, navigator) {
+                                LaunchedEffect(Unit) { listings.refresh() }
+                                HomeScreen()
+                            }
+                        }
                         entry<MarketplaceScreenKey> {
                             Shell(MarketplaceScreenKey, navigator) {
                                 LaunchedEffect(Unit) { listings.refresh() }
@@ -155,6 +160,7 @@ fun Router() {
                                 LaunchedEffect(Unit) {
                                     chat.refresh()
                                     listings.refresh()
+                                    requests.refresh()
                                 }
                                 ChatScreen(
                                     conversations = chat.conversations,
@@ -163,12 +169,17 @@ fun Router() {
                                     requests = requests.requests,
                                     users = chat.users,
                                     viewerId = viewerId,
+                                    buyRequests = chat.buyRequests,
                                     error = chat.error,
                                     onOpen = { id -> navigator.navigate(ChatThreadScreenKey(id)) },
                                 )
                             }
                         }
                         entry<ChatThreadScreenKey> { key ->
+                            LaunchedEffect(key.conversationId) {
+                                listings.refresh()
+                                requests.refresh()
+                            }
                             DisposableEffect(key.conversationId) {
                                 chat.open(key.conversationId)
                                 onDispose { chat.close(key.conversationId) }
@@ -180,8 +191,12 @@ fun Router() {
                                 requests = requests.requests,
                                 users = chat.users,
                                 viewerId = viewerId,
+                                buyRequests = chat.buyRequests[key.conversationId].orEmpty(),
                                 error = chat.error,
                                 onSend = { body -> chat.send(key.conversationId, body) },
+                                onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },
+                                onAcceptBuyRequest = { offerId -> chat.acceptBuyRequest(key.conversationId, offerId) },
+                                onRejectBuyRequest = { offerId -> chat.rejectBuyRequest(key.conversationId, offerId) },
                                 onBack = { navigator.pop() },
                             )
                         }

@@ -7,10 +7,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.api.ConversationApi
+import com.example.multiplatformapplication.model.BuyRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
+import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewBuyRequest
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.validateBuyRequest
 import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +40,13 @@ class ChatViewModel(
     var messages: Map<String, List<Message>> by mutableStateOf(emptyMap())
         private set
 
+    var buyRequests: Map<String, List<BuyRequest>> by mutableStateOf(emptyMap())
+        private set
+
     var error: String? by mutableStateOf(null)
+        private set
+
+    var opening: Boolean by mutableStateOf(false)
         private set
 
     private var liveJob: Job? = null
@@ -44,6 +57,41 @@ class ChatViewModel(
             conversations = api.conversations()
             users = api.users()
         }
+
+    /**
+     * Creates the conversation for this listing or request, or reuses the one the
+     * server already has for that item and the two students. [onOpened] runs only
+     * after the conversation is in [conversations].
+     */
+    fun start(
+        request: NewConversation,
+        onOpened: (Conversation) -> Unit,
+    ) {
+        if (opening) return
+        opening = true
+        workScope.launch {
+            error = null
+            try {
+                val opened = api.openConversation(request)
+                conversations =
+                    if (conversations.any { it.id == opened.id }) {
+                        conversations.map { if (it.id == opened.id) opened else it }
+                    } else {
+                        conversations + opened
+                    }
+                if (users.isEmpty()) users = api.users()
+                onOpened(opened)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                error = e.message
+            } catch (_: Throwable) {
+                error = "Could not reach JACpot. Try again."
+            } finally {
+                opening = false
+            }
+        }
+    }
 
     fun open(conversationId: String) {
         liveJob?.cancel()
@@ -64,9 +112,17 @@ class ChatViewModel(
                 }
                 while (isActive) {
                     try {
-                        api.liveMessages(conversationId).collect { incoming ->
-                            val merged = mergeMessage(messages[conversationId].orEmpty(), incoming)
-                            messages = messages + (conversationId to merged)
+                        api.liveEvents(conversationId).collect { incoming ->
+                            when (incoming) {
+                                is ChatEvent.Text -> {
+                                    val merged = mergeMessage(messages[conversationId].orEmpty(), incoming.message)
+                                    messages = messages + (conversationId to merged)
+                                }
+                                is ChatEvent.Offer -> {
+                                    val merged = mergeBuyRequest(buyRequests[conversationId].orEmpty(), incoming.buyRequest)
+                                    buyRequests = buyRequests + (conversationId to merged)
+                                }
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -89,6 +145,17 @@ class ChatViewModel(
     private suspend fun showHistory(conversationId: String) {
         val history = api.messages(conversationId).sortedBy { it.createdAt }
         messages = messages + (conversationId to history)
+        try {
+            val offers = api.buyRequests(conversationId).sortedBy { it.createdAt }
+            buyRequests = buyRequests + (conversationId to offers)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // The deployed server may not have offers yet. Messages stay on screen.
+            if (conversationId !in buyRequests) {
+                buyRequests = buyRequests + (conversationId to emptyList())
+            }
+        }
     }
 
     /** Ignores a dispose from the thread we have already left. */
@@ -116,6 +183,46 @@ class ChatViewModel(
         messages = messages + (conversationId to mergeMessage(messages[conversationId].orEmpty(), saved))
     }
 
+    fun sendBuyRequest(
+        conversationId: String,
+        priceCents: Long,
+        meetupZone: MeetupZone,
+    ) = call {
+        val candidate =
+            BuyRequest(
+                id = "draft",
+                conversationId = conversationId,
+                buyerId = "",
+                priceCents = priceCents,
+                meetupZone = meetupZone,
+                createdAt = 0L,
+            )
+        if (validateBuyRequest(candidate) != null) return@call
+        val saved = api.sendBuyRequest(conversationId, NewBuyRequest(priceCents, meetupZone))
+        buyRequests = buyRequests + (conversationId to mergeBuyRequest(buyRequests[conversationId].orEmpty(), saved))
+    }
+
+    fun acceptBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ) = decide(conversationId, offerId) { api.acceptBuyRequest(conversationId, offerId) }
+
+    fun rejectBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ) = decide(conversationId, offerId) { api.rejectBuyRequest(conversationId, offerId) }
+
+    private fun decide(
+        conversationId: String,
+        offerId: String,
+        request: suspend () -> BuyRequest,
+    ) = call {
+        val current = buyRequests[conversationId].orEmpty().find { it.id == offerId } ?: return@call
+        if (current.status != OfferStatus.PENDING) return@call
+        val saved = request()
+        buyRequests = buyRequests + (conversationId to mergeBuyRequest(buyRequests[conversationId].orEmpty(), saved))
+    }
+
     private fun call(block: suspend () -> Unit) {
         workScope.launch {
             error = null
@@ -139,4 +246,13 @@ fun mergeMessage(
 ): List<Message> {
     if (messages.any { it.id == incoming.id }) return messages
     return (messages + incoming).sortedBy { it.createdAt }
+}
+
+/** A decision replaces the pending card with the same id. */
+fun mergeBuyRequest(
+    offers: List<BuyRequest>,
+    incoming: BuyRequest,
+): List<BuyRequest> {
+    val rest = offers.filter { it.id != incoming.id }
+    return (rest + incoming).sortedBy { it.createdAt }
 }

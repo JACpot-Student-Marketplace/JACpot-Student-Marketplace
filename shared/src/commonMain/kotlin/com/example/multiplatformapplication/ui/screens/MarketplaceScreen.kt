@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.ListingCategory
-import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.label
 import com.example.multiplatformapplication.navigation.CreateRequestScreenKey
 import com.example.multiplatformapplication.navigation.CreateScreenKey
@@ -40,31 +39,7 @@ import com.example.multiplatformapplication.ui.components.EmptyFeed
 import com.example.multiplatformapplication.ui.components.FilterMenu
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.ListingCard
-import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.SearchBar
-
-/**
- * One student item for sale. [category] is compared to the selected chip,
- * and [title] is what the search field matches against.
- */
-data class Listing(
-    val id: Int,
-    val title: String,
-    val price: String,
-    val category: String,
-    val seller: String,
-)
-
-private val sampleListings =
-    listOf(
-        Listing(1, "Calculus Textbook", "$40", "Textbooks", "Maya"),
-        Listing(2, "Intro to Java", "$25", "Textbooks", "Omar"),
-        Listing(3, "Campus Hoodie", "$18", "Clothes", "Priya"),
-        Listing(4, "Winter Jacket", "$35", "Clothes", "Leo"),
-        Listing(5, "MacBook", "$120", "Tech", "James"),
-        Listing(6, "Drake Concert pair", "$200", "Tickets", "Leo"),
-        Listing(7, "Mario Odyssey", "$40", "Gaming", "Omar"),
-    )
 
 /**
  * Single marketplace screen. The search text and selected category live here
@@ -173,26 +148,7 @@ fun MarketplaceScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    val openListing =
-        openListingId
-            ?.let { listings.findListing(it) }
-            ?.takeIf { it.status == ListingStatus.ACTIVE }
-    if (openListing != null) {
-        ListingDetailsDialog(
-            listing = openListing,
-            seller = listings.seller(openListing),
-            isOwner = listings.isOwner(openListing),
-            onDismiss = { openListingId = null },
-            onMarkSold = {
-                listings.markSold(openListing.id)
-                openListingId = null
-            },
-            onDelete = {
-                listings.deleteListing(openListing.id)
-                openListingId = null
-            },
-        )
-    }
+    ListingDetailsHost(openListingId, onClose = { openListingId = null })
 }
 
 @Composable

@@ -2,9 +2,16 @@ package com.example.multiplatformapplication
 
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.api.ConversationApi
+import com.example.multiplatformapplication.model.BuyRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
+import com.example.multiplatformapplication.model.MAX_OFFER_CENTS
+import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.NewBuyRequest
+import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.state.ChatViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -114,6 +121,198 @@ class ChatViewModelTest {
             assertFalse(subscribed)
             assertTrue(viewModel.messages["c"].isNullOrEmpty())
         }
+
+    @Test
+    fun startStoresTheConversationAndReportsIt() =
+        runTest {
+            val api = FakeConversationApi()
+            api.opened = conversation("c1", listingId = "listing-1")
+            api.directory = listOf(User("seller", "Ada", "Lovelace", "ada@johnabbottcollege.net", createdAt = 1L))
+            val viewModel = ChatViewModel(api, this)
+            val opened = mutableListOf<String>()
+            viewModel.start(NewConversation(listingId = "listing-1")) { opened += it.id }
+            advanceUntilIdle()
+            assertEquals(listOf("c1"), opened)
+            assertEquals(listOf("c1"), viewModel.conversations.map { it.id })
+            assertEquals("Ada", viewModel.users.single().firstName)
+            assertFalse(viewModel.opening)
+            assertNull(viewModel.error)
+        }
+
+    @Test
+    fun startReusesTheSameConversation() =
+        runTest {
+            val api = FakeConversationApi()
+            api.opened = conversation("c1", requestId = "request-1")
+            api.directory = listOf(User("seller", "Ada", "Lovelace", "ada@johnabbottcollege.net", createdAt = 1L))
+            val viewModel = ChatViewModel(api, this)
+            val opened = mutableListOf<String>()
+            viewModel.start(NewConversation(requestId = "request-1")) { opened += it.id }
+            advanceUntilIdle()
+            viewModel.start(NewConversation(requestId = "request-1")) { opened += it.id }
+            advanceUntilIdle()
+            assertEquals(listOf("c1", "c1"), opened)
+            assertEquals(listOf("c1"), viewModel.conversations.map { it.id })
+            assertEquals(2, api.openCalls)
+            assertEquals(1, api.userLoads)
+        }
+
+    @Test
+    fun aFailedStartSetsAnErrorAndDoesNotOpen() =
+        runTest {
+            val api = FakeConversationApi()
+            api.openError = ApiException("A conversation cannot be created from a sold or deleted listing.")
+            val viewModel = ChatViewModel(api, this)
+            var opened = false
+            viewModel.start(NewConversation(listingId = "listing-1")) { opened = true }
+            advanceUntilIdle()
+            assertFalse(opened)
+            assertTrue(viewModel.conversations.isEmpty())
+            assertEquals("A conversation cannot be created from a sold or deleted listing.", viewModel.error)
+            assertFalse(viewModel.opening)
+        }
+
+    @Test
+    fun openStoresOffersOldestFirst() =
+        runTest {
+            val api = FakeConversationApi()
+            val later = buyRequest("b", createdAt = 20)
+            val earlier = buyRequest("a", createdAt = 10)
+            api.offers = listOf(later, earlier)
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.open("c")
+            advanceUntilIdle()
+            assertEquals(listOf(earlier, later), viewModel.buyRequests["c"])
+            assertNull(viewModel.error)
+            viewModel.close("c")
+        }
+
+    @Test
+    fun aFailedOfferLoadKeepsTheMessagesAndDoesNotSetAnError() =
+        runTest {
+            val api = FakeConversationApi()
+            val hello = message("1", "Hello", 1)
+            api.history = listOf(hello)
+            api.offerError = RuntimeException("buy requests missing")
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.open("c")
+            advanceUntilIdle()
+            assertEquals(listOf(hello), viewModel.messages["c"])
+            assertEquals(emptyList(), viewModel.buyRequests["c"])
+            assertNull(viewModel.error)
+            viewModel.close("c")
+        }
+
+    @Test
+    fun sendBuyRequestStoresTheSavedOfferAndSkipsAnIllegalPrice() =
+        runTest {
+            val api = FakeConversationApi()
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.open("c")
+            advanceUntilIdle()
+            viewModel.sendBuyRequest("c", -1L, MeetupZone.LIBRARY_ENTRANCE)
+            viewModel.sendBuyRequest("c", MAX_OFFER_CENTS + 1, MeetupZone.LIBRARY_ENTRANCE)
+            advanceUntilIdle()
+            assertTrue(api.sentOffers.isEmpty())
+            assertNull(viewModel.error)
+
+            viewModel.sendBuyRequest("c", 1_500L, MeetupZone.CASGRAIN_LOUNGE)
+            advanceUntilIdle()
+            val saved = viewModel.buyRequests["c"]?.single()
+            assertEquals(1_500L, saved?.priceCents)
+            assertEquals(MeetupZone.CASGRAIN_LOUNGE, saved?.meetupZone)
+            assertEquals(1, api.sentOffers.size)
+            assertNull(viewModel.error)
+            viewModel.close("c")
+        }
+
+    @Test
+    fun aFailedSendSetsAnErrorAndDoesNotAddACard() =
+        runTest {
+            val api = FakeConversationApi()
+            api.sendOfferError = ApiException("Only the buyer can send a Buy Request.")
+            val viewModel = ChatViewModel(api, this)
+            viewModel.sendBuyRequest("c", 100L, MeetupZone.LIBRARY_ENTRANCE)
+            advanceUntilIdle()
+            assertEquals("Only the buyer can send a Buy Request.", viewModel.error)
+            assertTrue(viewModel.buyRequests["c"].isNullOrEmpty())
+            assertEquals(1, api.sentOffers.size)
+        }
+
+    @Test
+    fun acceptAndRejectReplaceAPendingOfferAndIgnoreOneThatCannotChange() =
+        runTest {
+            val api = FakeConversationApi()
+            val pending = buyRequest("offer", createdAt = 10)
+            api.offers = listOf(pending)
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.open("c")
+            advanceUntilIdle()
+
+            viewModel.acceptBuyRequest("c", "missing")
+            advanceUntilIdle()
+            assertEquals(0, api.acceptCalls)
+
+            viewModel.acceptBuyRequest("c", "offer")
+            advanceUntilIdle()
+            assertEquals(OfferStatus.ACCEPTED, viewModel.buyRequests["c"]?.single()?.status)
+            assertEquals(1, api.acceptCalls)
+
+            viewModel.acceptBuyRequest("c", "offer")
+            advanceUntilIdle()
+            assertEquals(1, api.acceptCalls)
+
+            viewModel.rejectBuyRequest("c", "offer")
+            advanceUntilIdle()
+            assertEquals(0, api.rejectCalls)
+            assertEquals(OfferStatus.ACCEPTED, viewModel.buyRequests["c"]?.single()?.status)
+            viewModel.close("c")
+        }
+
+    @Test
+    fun rejectReplacesThePendingCard() =
+        runTest {
+            val api = FakeConversationApi()
+            api.offers = listOf(buyRequest("offer", createdAt = 10))
+            api.live = flow { awaitCancellation() }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.open("c")
+            advanceUntilIdle()
+            viewModel.rejectBuyRequest("c", "offer")
+            advanceUntilIdle()
+            assertEquals(OfferStatus.DECLINED, viewModel.buyRequests["c"]?.single()?.status)
+            assertEquals(1, api.rejectCalls)
+            viewModel.close("c")
+        }
+
+    @Test
+    fun aLiveOfferIsMergedOnce() =
+        runTest {
+            val api = FakeConversationApi()
+            val offer = buyRequest("offer", createdAt = 5)
+            val incoming = Channel<ChatEvent>()
+            api.events =
+                flow {
+                    emit(incoming.receive())
+                    emit(incoming.receive())
+                    awaitCancellation()
+                }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.open("c")
+            advanceUntilIdle()
+            incoming.send(ChatEvent.Offer(offer))
+            advanceUntilIdle()
+            assertEquals(listOf(offer), viewModel.buyRequests["c"])
+            incoming.send(ChatEvent.Offer(offer.copy(status = OfferStatus.ACCEPTED, decidedAt = 9)))
+            advanceUntilIdle()
+            assertEquals(OfferStatus.ACCEPTED, viewModel.buyRequests["c"]?.single()?.status)
+            assertEquals(1, viewModel.buyRequests["c"]?.size)
+            viewModel.close("c")
+        }
 }
 
 private fun message(
@@ -122,16 +321,63 @@ private fun message(
     createdAt: Long,
 ) = Message(id, "c", "student", body, createdAt)
 
+private fun buyRequest(
+    id: String,
+    createdAt: Long,
+) = BuyRequest(
+    id = id,
+    conversationId = "c",
+    buyerId = "buyer",
+    priceCents = 1_500L,
+    meetupZone = MeetupZone.LIBRARY_ENTRANCE,
+    createdAt = createdAt,
+)
+
+private fun conversation(
+    id: String,
+    listingId: String? = null,
+    requestId: String? = null,
+) = Conversation(
+    id = id,
+    listingId = listingId,
+    requestId = requestId,
+    buyerId = "buyer",
+    sellerId = "seller",
+    createdAt = 1L,
+    lastMessageAt = 1L,
+)
+
 private class FakeConversationApi : ConversationApi {
     var history: List<Message> = emptyList()
     var historyError: Throwable? = null
     var historyLoads: Int = 0
     var live: Flow<Message> = flow { awaitCancellation() }
     val sentBodies = mutableListOf<String>()
+    var opened: Conversation = conversation("c")
+    var openError: Throwable? = null
+    var openCalls: Int = 0
+    var directory: List<User> = emptyList()
+    var userLoads: Int = 0
+    var offers: List<BuyRequest> = emptyList()
+    var offerError: Throwable? = null
+    var sendOfferError: Throwable? = null
+    val sentOffers = mutableListOf<NewBuyRequest>()
+    var acceptCalls: Int = 0
+    var rejectCalls: Int = 0
+    var events: Flow<ChatEvent>? = null
 
-    override suspend fun users(): List<User> = emptyList()
+    override suspend fun users(): List<User> {
+        userLoads += 1
+        return directory
+    }
 
     override suspend fun conversations(): List<Conversation> = emptyList()
+
+    override suspend fun openConversation(request: NewConversation): Conversation {
+        openCalls += 1
+        openError?.let { throw it }
+        return opened
+    }
 
     override suspend fun messages(conversationId: String): List<Message> {
         historyLoads += 1
@@ -140,6 +386,45 @@ private class FakeConversationApi : ConversationApi {
     }
 
     override fun liveMessages(conversationId: String): Flow<Message> = live
+
+    override fun liveEvents(conversationId: String): Flow<ChatEvent> = events ?: super.liveEvents(conversationId)
+
+    override suspend fun buyRequests(conversationId: String): List<BuyRequest> {
+        offerError?.let { throw it }
+        return offers
+    }
+
+    override suspend fun sendBuyRequest(
+        conversationId: String,
+        request: NewBuyRequest,
+    ): BuyRequest {
+        sentOffers += request
+        sendOfferError?.let { throw it }
+        return BuyRequest(
+            id = "saved-${sentOffers.size}",
+            conversationId = conversationId,
+            buyerId = "me",
+            priceCents = request.priceCents,
+            meetupZone = request.meetupZone,
+            createdAt = sentOffers.size.toLong(),
+        )
+    }
+
+    override suspend fun acceptBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ): BuyRequest {
+        acceptCalls += 1
+        return offers.single { it.id == offerId }.copy(status = OfferStatus.ACCEPTED, decidedAt = 50)
+    }
+
+    override suspend fun rejectBuyRequest(
+        conversationId: String,
+        offerId: String,
+    ): BuyRequest {
+        rejectCalls += 1
+        return offers.single { it.id == offerId }.copy(status = OfferStatus.DECLINED, decidedAt = 50)
+    }
 
     override suspend fun sendMessage(
         conversationId: String,

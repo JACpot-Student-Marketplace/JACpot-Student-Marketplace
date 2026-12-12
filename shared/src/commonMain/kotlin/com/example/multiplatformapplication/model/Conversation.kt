@@ -11,6 +11,7 @@ data class Conversation(
     val sellerId: String,
     val createdAt: Long,
     val lastMessageAt: Long,
+    val lastMessageBody: String? = null,
 )
 
 /** Body of open-conversation. Exactly one of the two ids is set. The server assigns buyer and seller. */
