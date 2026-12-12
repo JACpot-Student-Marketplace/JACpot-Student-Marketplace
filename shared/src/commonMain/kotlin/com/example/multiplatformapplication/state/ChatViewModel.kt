@@ -17,6 +17,7 @@ import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.buyRequestActivityAt
 import com.example.multiplatformapplication.model.readRequestFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import com.example.multiplatformapplication.model.validateMessage
@@ -163,6 +164,7 @@ class ChatViewModel(
         peerReadAt = null
         val outgoing =
             MutableSharedFlow<String>(
+                replay = 1,
                 extraBufferCapacity = 64,
                 onBufferOverflow = BufferOverflow.DROP_OLDEST,
             )
@@ -189,10 +191,16 @@ class ChatViewModel(
                                 is ChatEvent.Text -> {
                                     val merged = mergeMessage(messages[conversationId].orEmpty(), incoming.message)
                                     messages = messages + (conversationId to merged)
+                                    boundViewerId?.let { viewerId ->
+                                        markRead(viewerId, conversationId, incoming.message.createdAt)
+                                    }
                                 }
                                 is ChatEvent.Offer -> {
                                     val merged = mergeBuyRequest(buyRequests[conversationId].orEmpty(), incoming.buyRequest)
                                     buyRequests = buyRequests + (conversationId to merged)
+                                    boundViewerId?.let { viewerId ->
+                                        markRead(viewerId, conversationId, buyRequestActivityAt(incoming.buyRequest))
+                                    }
                                 }
                                 is ChatEvent.Read -> {
                                     if (incoming.userId.isNotEmpty() && incoming.userId != boundViewerId) {
