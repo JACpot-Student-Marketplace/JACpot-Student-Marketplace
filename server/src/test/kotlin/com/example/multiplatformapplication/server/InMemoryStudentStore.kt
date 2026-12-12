@@ -21,6 +21,17 @@ class InMemoryStudentStore : StudentStore {
     private val listings = mutableListOf<Listing>()
     private val lock = Any()
 
+    val savedPhotos = mutableMapOf<String, ByteArray>()
+
+    override suspend fun savePhoto(
+        path: String,
+        jpeg: ByteArray,
+    ): String =
+        synchronized(lock) {
+            savedPhotos[path] = jpeg
+            "https://photos.test/$path"
+        }
+
     override suspend fun users(): List<User> = synchronized(lock) { students.map { it.user } }
 
     override suspend fun listings(): List<Listing> =

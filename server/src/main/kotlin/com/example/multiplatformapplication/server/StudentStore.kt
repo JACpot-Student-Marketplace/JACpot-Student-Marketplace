@@ -167,4 +167,9 @@ interface StudentStore {
         userId: String,
         photoUrl: String?,
     ): User?
+
+    suspend fun savePhoto(
+        path: String,
+        jpeg: ByteArray,
+    ): String
 }

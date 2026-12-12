@@ -16,12 +16,14 @@ import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewListing
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.NewRequest
+import com.example.multiplatformapplication.model.PhotoFolder
 import com.example.multiplatformapplication.model.RegisterRequest
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.RequestStatusUpdate
 import com.example.multiplatformapplication.model.UpdateNameRequest
 import com.example.multiplatformapplication.model.UpdatePhotoRequest
+import com.example.multiplatformapplication.model.UploadedPhoto
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.decodeChatFrame
 import io.ktor.client.HttpClient
@@ -31,6 +33,8 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -40,6 +44,7 @@ import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -92,6 +97,23 @@ class JacpotApi(
 
     override suspend fun deleteListing(id: String) {
         http.delete("/listings/$id").requireSuccess()
+    }
+
+    suspend fun uploadPhoto(
+        bytes: ByteArray,
+        fileName: String,
+        folder: PhotoFolder,
+    ): String {
+        val safeName = fileName.filter { it.isLetterOrDigit() || it in "._-" }.ifEmpty { "photo" }
+        return http
+            .submitFormWithBinaryData(
+                url = "/uploads/${folder.path}",
+                formData =
+                    formData {
+                        append("photo", bytes, Headers.build { append(HttpHeaders.ContentDisposition, "filename=\"$safeName\"") })
+                    },
+            ).bodyOrThrow<UploadedPhoto>()
+            .url
     }
 
     suspend fun requests(): List<Request> = http.get("/requests").bodyOrThrow()

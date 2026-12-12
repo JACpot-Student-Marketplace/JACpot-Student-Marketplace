@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 fun main() {
+    System.setProperty("java.awt.headless", "true")
     val env = loadServerEnv()
     val store = SupabaseGateway(env.supabaseUrl, env.supabaseSecret)
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
@@ -70,6 +71,7 @@ fun Application.module(
             photoRoute(store)
             requestRoutes(store, clock)
             listingRoutes(store)
+            uploadRoutes(store)
             conversationRoutes(store, clock, hub)
             logoutRoute(store)
             get("/me") {
