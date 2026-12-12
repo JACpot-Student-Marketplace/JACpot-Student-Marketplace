@@ -17,6 +17,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.example.multiplatformapplication.auth.AuthController
 import com.example.multiplatformapplication.data.chatPreview
+import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.UpdateNameRequest
 import com.example.multiplatformapplication.model.UpdatePhotoRequest
 import com.example.multiplatformapplication.state.LocalChat
@@ -191,7 +192,8 @@ fun Router() {
                                 listings.refresh()
                                 requests.refresh()
                             }
-                            DisposableEffect(key.conversationId) {
+                            DisposableEffect(key.conversationId, viewerId) {
+                                if (viewerId.isNotEmpty()) chat.ensureReads(viewerId)
                                 chat.open(key.conversationId)
                                 onDispose { chat.close(key.conversationId) }
                             }
@@ -212,6 +214,11 @@ fun Router() {
                                 viewerId = viewerId,
                                 buyRequests = threadOffers,
                                 error = chat.error,
+                                peerReadAt =
+                                    maxOf(
+                                        chat.peerReadAt ?: Long.MIN_VALUE,
+                                        openConversation?.let { peerStoredRead(it, viewerId) } ?: Long.MIN_VALUE,
+                                    ).takeIf { it != Long.MIN_VALUE },
                                 onSend = { body -> chat.send(key.conversationId, body) },
                                 onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },
                                 onAcceptBuyRequest = { offerId -> chat.acceptBuyRequest(key.conversationId, offerId) },
@@ -272,6 +279,11 @@ fun Router() {
         }
     }
 }
+
+private fun peerStoredRead(
+    conversation: Conversation,
+    viewerId: String,
+): Long? = if (conversation.buyerId == viewerId) conversation.sellerLastReadAt else conversation.buyerLastReadAt
 
 // Tabs sit one level above Home: switching pops back to Home first so the back stack never grows.
 @Composable

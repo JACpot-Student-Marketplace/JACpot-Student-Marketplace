@@ -9,6 +9,7 @@ import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.User
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 /** The conversation calls the chat screen makes. */
@@ -23,8 +24,21 @@ interface ConversationApi {
 
     fun liveMessages(conversationId: String): Flow<Message>
 
-    /** Text and offer frames on the same socket. Defaults to text frames from [liveMessages]. */
-    fun liveEvents(conversationId: String): Flow<ChatEvent> = liveMessages(conversationId).map { ChatEvent.Text(it) }
+    /**
+     * Text, offer, and read frames on the same socket.
+     * [outgoing] is sent on that socket while it is open. Defaults to text frames from [liveMessages].
+     */
+    fun liveEvents(
+        conversationId: String,
+        outgoing: Flow<String> = emptyFlow(),
+    ): Flow<ChatEvent> = liveMessages(conversationId).map { ChatEvent.Text(it) }
+
+    /** Tells the server this student has read through [at]. Missing on older servers is ignored. */
+    suspend fun markConversationRead(
+        conversationId: String,
+        at: Long,
+    ) {
+    }
 
     suspend fun sendMessage(
         conversationId: String,

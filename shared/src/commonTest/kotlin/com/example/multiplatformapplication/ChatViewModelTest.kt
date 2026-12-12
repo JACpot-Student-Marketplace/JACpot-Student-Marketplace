@@ -18,8 +18,12 @@ import com.example.multiplatformapplication.state.MemoryChatReadStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -106,7 +110,7 @@ class ChatViewModelTest {
         }
 
     @Test
-    fun aFailedHistoryLoadSetsAnErrorAndDoesNotSubscribe() =
+    fun aFailedHistoryLoadSetsAnErrorButStillSubscribesToRealtime() =
         runTest {
             val api = FakeConversationApi()
             api.historyError = ApiException("Conversation not found.")
@@ -120,8 +124,9 @@ class ChatViewModelTest {
             viewModel.open("c")
             advanceUntilIdle()
             assertEquals("Conversation not found.", viewModel.error)
-            assertFalse(subscribed)
+            assertTrue(subscribed)
             assertTrue(viewModel.messages["c"].isNullOrEmpty())
+            viewModel.close("c")
         }
 
     @Test
@@ -350,6 +355,78 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun anExistingReadCursorWaitsForTheSocketSender() =
+        runTest {
+            val store = MemoryChatReadStore()
+            store.save("ada", mapOf("c" to 40L))
+            val api = FakeConversationApi()
+            api.events = flow { awaitCancellation() }
+            api.outgoingSubscriptionDelayMs = 1_000L
+            val viewModel = ChatViewModel(api, this, store)
+            viewModel.ensureReads("ada")
+            viewModel.open("c")
+            runCurrent()
+            assertTrue(api.capturedOutgoing.isEmpty())
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertTrue(api.capturedOutgoing.any { it.contains("\"at\":40") })
+            viewModel.close("c")
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun liveActivityIsMarkedReadWhileTheThreadStaysOpen() =
+        runTest {
+            val api = FakeConversationApi()
+            val incoming = Channel<ChatEvent>(Channel.UNLIMITED)
+            api.events =
+                flow {
+                    while (true) emit(incoming.receive())
+                }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.ensureReads("ada")
+            viewModel.open("c")
+            advanceUntilIdle()
+
+            incoming.send(ChatEvent.Text(message("live", "Hello", 10L)))
+            runCurrent()
+            assertEquals(10L, viewModel.readThrough["c"])
+            assertTrue(api.capturedOutgoing.any { it.contains("\"at\":10") })
+
+            incoming.send(ChatEvent.Offer(buyRequest("offer", createdAt = 20L)))
+            runCurrent()
+            assertEquals(20L, viewModel.readThrough["c"])
+            assertTrue(api.capturedOutgoing.any { it.contains("\"at\":20") })
+            viewModel.close("c")
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun inboundPeerReadUpdatesImmediatelyAndIgnoresSelfAndOlderCursors() =
+        runTest {
+            val api = FakeConversationApi()
+            val incoming = Channel<ChatEvent>(Channel.UNLIMITED)
+            api.events =
+                flow {
+                    while (true) emit(incoming.receive())
+                }
+            val viewModel = ChatViewModel(api, this)
+            viewModel.ensureReads("ada")
+            viewModel.open("c")
+            advanceUntilIdle()
+
+            incoming.send(ChatEvent.Read(userId = "bob", at = 50L))
+            runCurrent()
+            assertEquals(50L, viewModel.peerReadAt)
+            incoming.send(ChatEvent.Read(userId = "bob", at = 40L))
+            incoming.send(ChatEvent.Read(userId = "ada", at = 70L))
+            runCurrent()
+            assertEquals(50L, viewModel.peerReadAt)
+            viewModel.close("c")
+            advanceUntilIdle()
+        }
+
+    @Test
     fun watchInboxReplacesTheListAndAFailedPollLeavesItAlone() =
         runTest {
             val api = FakeConversationApi()
@@ -425,6 +502,8 @@ private class FakeConversationApi : ConversationApi {
     var acceptCalls: Int = 0
     var rejectCalls: Int = 0
     var events: Flow<ChatEvent>? = null
+    val capturedOutgoing = mutableListOf<String>()
+    var outgoingSubscriptionDelayMs: Long = 0L
     var inbox: List<Conversation> = emptyList()
     var inboxError: Throwable? = null
 
@@ -452,7 +531,18 @@ private class FakeConversationApi : ConversationApi {
 
     override fun liveMessages(conversationId: String): Flow<Message> = live
 
-    override fun liveEvents(conversationId: String): Flow<ChatEvent> = events ?: super.liveEvents(conversationId)
+    override fun liveEvents(
+        conversationId: String,
+        outgoing: Flow<String>,
+    ): Flow<ChatEvent> =
+        channelFlow {
+            launch {
+                if (outgoingSubscriptionDelayMs > 0L) delay(outgoingSubscriptionDelayMs)
+                outgoing.collect { capturedOutgoing += it }
+            }
+            val source = events ?: live.map { ChatEvent.Text(it) }
+            source.collect { send(it) }
+        }
 
     override suspend fun buyRequests(conversationId: String): List<BuyRequest> {
         offerError?.let { throw it }

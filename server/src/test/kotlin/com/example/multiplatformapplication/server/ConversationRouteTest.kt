@@ -4,6 +4,7 @@ import com.example.multiplatformapplication.api.JacpotApi
 import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.AuthResponse
 import com.example.multiplatformapplication.model.BuyRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
@@ -14,6 +15,7 @@ import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.buyRequestPreview
+import com.example.multiplatformapplication.model.decodeChatFrame
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
@@ -37,6 +39,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import io.ktor.websocket.send
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +47,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class ConversationRouteTest {
@@ -251,6 +255,68 @@ class ConversationRouteTest {
             assertTrue(loaded[0].createdAt < loaded[1].createdAt)
             adaSocket.close()
             bobSocket.close()
+        }
+    }
+
+    @Test
+    fun aReadFrameIsStoredAndBroadcast() {
+        val store = InMemoryStudentStore()
+        testApplication {
+            application { module(store, PasswordHasher(cost = 4)) }
+            val sockets = createClient { install(WebSockets) }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
+            val bobSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${bob.token}")
+
+            bobSocket.send(Frame.Text("""{"type":"read","at":50}"""))
+            val read =
+                assertIs<ChatEvent.Read>(
+                    decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
+                )
+            assertEquals(bob.user.id, read.userId)
+            assertEquals(50L, read.at)
+            val stored =
+                Json.decodeFromString<Conversation>(
+                    send(HttpCall.Get, "/conversations/${conversation.id}", ada.token).bodyAsText(),
+                )
+            assertEquals(50L, stored.buyerLastReadAt)
+            adaSocket.close()
+            bobSocket.close()
+        }
+    }
+
+    @Test
+    fun aReadPostIsStoredAndBroadcast() {
+        val store = InMemoryStudentStore()
+        testApplication {
+            application { module(store, PasswordHasher(cost = 4)) }
+            val sockets = createClient { install(WebSockets) }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
+
+            val marked =
+                send(
+                    HttpCall.Post,
+                    "/conversations/${conversation.id}/read",
+                    bob.token,
+                    """{"at":80}""",
+                )
+            assertEquals(HttpStatusCode.OK, marked.status)
+            val read =
+                assertIs<ChatEvent.Read>(
+                    decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
+                )
+            assertEquals(bob.user.id, read.userId)
+            assertEquals(80L, read.at)
+            adaSocket.close()
         }
     }
 

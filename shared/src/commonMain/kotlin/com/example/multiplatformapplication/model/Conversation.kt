@@ -12,6 +12,8 @@ data class Conversation(
     val createdAt: Long,
     val lastMessageAt: Long,
     val lastMessageBody: String? = null,
+    val buyerLastReadAt: Long? = null,
+    val sellerLastReadAt: Long? = null,
 )
 
 /** Body of open-conversation. Exactly one of the two ids is set. The server assigns buyer and seller. */
@@ -19,4 +21,10 @@ data class Conversation(
 data class NewConversation(
     val listingId: String? = null,
     val requestId: String? = null,
+)
+
+/** How far this student has read in a conversation. */
+@Serializable
+data class MarkReadRequest(
+    val at: Long,
 )

@@ -1,5 +1,6 @@
 package com.example.multiplatformapplication.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fitInside
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -46,14 +49,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -93,14 +102,14 @@ import com.example.multiplatformapplication.navigation.EditRequestScreenKey
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
+import com.example.multiplatformapplication.ui.components.Avatar
 import com.example.multiplatformapplication.ui.components.BuyRequestCard
 import com.example.multiplatformapplication.ui.components.BuyRequestComposer
-import com.example.multiplatformapplication.ui.components.JACpotButton
-import com.example.multiplatformapplication.ui.components.JACpotTextField
 import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -227,6 +236,7 @@ fun ChatThreadScreen(
     onAcceptBuyRequest: (String) -> Unit = {},
     onRejectBuyRequest: (String) -> Unit = {},
     onBack: () -> Unit,
+    peerReadAt: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     val navigator = LocalNavigator.current
@@ -234,8 +244,9 @@ fun ChatThreadScreen(
     val requestState = LocalRequests.current
     val now = remember { Clock.System.now().toEpochMilliseconds() }
     val listState = rememberLazyListState()
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(conversation?.id) { mutableStateOf("") }
     var composingOffer by remember(conversation?.id) { mutableStateOf(false) }
+    var attachMenu by remember(conversation?.id) { mutableStateOf(false) }
     var showItem by remember { mutableStateOf(false) }
     val listing = conversation?.listingId?.let { id -> listings.firstOrNull { it.id == id } }
     val requestItem = conversation?.requestId?.let { id -> requests.firstOrNull { it.id == id } }
@@ -246,9 +257,57 @@ fun ChatThreadScreen(
     val timeline =
         (messages.map { ThreadEntry.Text(it) } + buyRequests.map { ThreadEntry.Offer(it) })
             .sortedBy { it.createdAt }
+    val scope = rememberCoroutineScope()
+    var followLatest by remember { mutableStateOf(true) }
+    var scrollForSend by remember { mutableStateOf(false) }
+    var autoScrolling by remember { mutableStateOf(false) }
+    var launchedId by remember { mutableStateOf<String?>(null) }
+    var knownIds by remember { mutableStateOf(emptySet<String>()) }
+    var sawHistory by remember { mutableStateOf(false) }
+    val rowCount = timeline.size
+    val otherId = conversation?.let { if (it.buyerId == viewerId) it.sellerId else it.buyerId }
+    val otherUser =
+        otherId?.let { id ->
+            users.firstOrNull { it.id == id }
+                ?: User(id = id, firstName = " ", lastName = " ", email = "", createdAt = 0L)
+        }
+    val receiptId =
+        if (peerReadAt == null) {
+            null
+        } else {
+            messages
+                .filter { it.senderId == viewerId && it.createdAt <= peerReadAt }
+                .maxByOrNull { it.createdAt }
+                ?.id
+        }
 
-    LaunchedEffect(timeline.size) {
-        if (timeline.isNotEmpty()) listState.animateScrollToItem(timeline.lastIndex)
+    LaunchedEffect(messages) {
+        val ids = messages.map { it.id }.toSet()
+        val fresh = messages.filter { it.senderId == viewerId && it.id !in knownIds }
+        if (sawHistory && fresh.isNotEmpty()) {
+            launchedId = fresh.maxBy { it.createdAt }.id
+            scrollForSend = true
+        }
+        knownIds = ids
+        sawHistory = true
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling || autoScrolling) return@collect
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@collect
+            followLatest = last >= info.totalItemsCount - 1
+        }
+    }
+    LaunchedEffect(timeline.lastOrNull()?.key) {
+        if (rowCount == 0) return@LaunchedEffect
+        if (followLatest || scrollForSend) {
+            autoScrolling = true
+            listState.animateScrollToItem(rowCount - 1)
+            followLatest = true
+            scrollForSend = false
+            autoScrolling = false
+        }
     }
 
     BoxWithConstraints(modifier.fillMaxSize().fitInside(WindowInsetsRulers.Ime.current)) {
@@ -285,36 +344,64 @@ fun ChatThreadScreen(
                 }
             }
             HorizontalDivider()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(timeline, key = { it.key }) { entry ->
-                    when (entry) {
-                        is ThreadEntry.Text ->
-                            MessageBubble(
-                                message = entry.message,
-                                mine = entry.message.senderId == viewerId,
-                                senderName = studentName(entry.message.senderId, users),
-                                timeLabel = formatTimeAgo(entry.message.createdAt, now),
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(timeline, key = { it.key }) { entry ->
+                        when (entry) {
+                            is ThreadEntry.Text ->
+                                MessageBubble(
+                                    message = entry.message,
+                                    mine = entry.message.senderId == viewerId,
+                                    senderName = studentName(entry.message.senderId, users),
+                                    timeLabel = formatTimeAgo(entry.message.createdAt, now),
+                                    sendOff = entry.message.id == launchedId,
+                                    onSendOffFinished = { if (launchedId == entry.message.id) launchedId = null },
+                                    receipt = if (entry.message.id == receiptId) otherUser else null,
+                                )
+                            is ThreadEntry.Offer ->
+                                BuyRequestCard(
+                                    buyRequest = entry.buyRequest,
+                                    fromBuyer = entry.buyRequest.buyerId == viewerId,
+                                    canDecide =
+                                        entry.buyRequest.status == OfferStatus.PENDING &&
+                                            entry.buyRequest.buyerId != viewerId,
+                                    timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
+                                    onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
+                                    onReject = { onRejectBuyRequest(entry.buyRequest.id) },
+                                )
+                        }
+                    }
+                }
+                if (!followLatest && rowCount > 0) {
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                autoScrolling = true
+                                listState.animateScrollToItem(rowCount - 1)
+                                followLatest = true
+                                autoScrolling = false
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(40.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 2.dp,
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                SendArrow,
+                                contentDescription = "Latest messages",
+                                modifier = Modifier.graphicsLayer { rotationZ = 180f },
                             )
-                        is ThreadEntry.Offer ->
-                            BuyRequestCard(
-                                buyRequest = entry.buyRequest,
-                                fromBuyer = entry.buyRequest.buyerId == viewerId,
-                                canDecide =
-                                    entry.buyRequest.status == OfferStatus.PENDING &&
-                                        entry.buyRequest.buyerId != viewerId,
-                                timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
-                                onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
-                                onReject = { onRejectBuyRequest(entry.buyRequest.id) },
-                            )
+                        }
                     }
                 }
             }
-            HorizontalDivider()
             if (error != null) {
                 Text(
                     error,
@@ -332,40 +419,94 @@ fun ChatThreadScreen(
                     modifier = Modifier.fillMaxWidth().height(offerPanelHeight),
                 )
             }
+            if (attachMenu && isParticipant) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    AttachChoice(CameraIcon, "Camera", onClick = { attachMenu = false })
+                    AttachChoice(PhotosIcon, "Photos", onClick = { attachMenu = false })
+                    AttachChoice(Icons.Filled.ShoppingCart, "Buy Request", onClick = {
+                        attachMenu = false
+                        composingOffer = true
+                    })
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isParticipant) {
-                    Surface(
-                        onClick = { composingOffer = !composingOffer },
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isParticipant) {
+                        IconButton(
+                            onClick = {
+                                if (attachMenu) {
+                                    attachMenu = false
+                                } else {
+                                    composingOffer = false
+                                    attachMenu = true
+                                }
+                            },
+                        ) {
                             Icon(
-                                if (composingOffer) Icons.Filled.Close else Icons.Filled.Add,
-                                contentDescription = if (composingOffer) "Close Buy Request" else "Buy Request",
+                                if (attachMenu) Icons.Filled.Close else Icons.Filled.Add,
+                                contentDescription = if (attachMenu) "Close" else "Add",
                             )
                         }
                     }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier =
+                            Modifier.weight(1f).padding(
+                                start = if (isParticipant) 0.dp else 16.dp,
+                                end = 16.dp,
+                            ),
+                        textStyle =
+                            MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions =
+                            KeyboardActions(
+                                onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
+                            ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        "Message",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                    )
                 }
-                JACpotTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = "Message",
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } }),
-                )
-                JACpotButton(
-                    "Send",
+                Surface(
                     onClick = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
-                )
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(SendArrow, contentDescription = "Send")
+                    }
+                }
             }
         }
     }
@@ -619,15 +760,134 @@ private fun damp(
 }
 
 @Composable
+private fun AttachChoice(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label)
+        }
+        Text(
+            label,
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+private val SendArrow: ImageVector =
+    ImageVector
+        .Builder(
+            name = "SendArrow",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 3f)
+                lineTo(5f, 11f)
+                lineTo(8.5f, 11f)
+                lineTo(8.5f, 21f)
+                lineTo(15.5f, 21f)
+                lineTo(15.5f, 11f)
+                lineTo(19f, 11f)
+                close()
+            }
+        }.build()
+
+private val CameraIcon: ImageVector =
+    ImageVector
+        .Builder(
+            name = "Camera",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(9f, 6f)
+                lineTo(7.5f, 8.5f)
+                lineTo(3f, 8.5f)
+                lineTo(3f, 19f)
+                lineTo(21f, 19f)
+                lineTo(21f, 8.5f)
+                lineTo(16.5f, 8.5f)
+                lineTo(15f, 6f)
+                close()
+            }
+        }.build()
+
+private val PhotosIcon: ImageVector =
+    ImageVector
+        .Builder(
+            name = "Photos",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(8f, 3f)
+                lineTo(21f, 3f)
+                lineTo(21f, 15f)
+                lineTo(16f, 15f)
+                lineTo(16f, 21f)
+                lineTo(3f, 21f)
+                lineTo(3f, 8f)
+                lineTo(8f, 8f)
+                close()
+            }
+        }.build()
+
+@Composable
 private fun MessageBubble(
     message: Message,
     mine: Boolean,
     senderName: String,
     timeLabel: String,
+    sendOff: Boolean = false,
+    onSendOffFinished: () -> Unit = {},
+    receipt: User? = null,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+    val density = LocalDensity.current
+    val scale = remember { Animatable(if (sendOff) 0.55f else 1f) }
+    val rise = remember { Animatable(if (sendOff) with(density) { 36.dp.toPx() } else 0f) }
+    LaunchedEffect(sendOff) {
+        if (!sendOff) return@LaunchedEffect
+        scale.snapTo(0.55f)
+        rise.snapTo(with(density) { 36.dp.toPx() })
+        launch {
+            scale.animateTo(
+                1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            )
+        }
+        rise.animateTo(
+            0f,
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        )
+        onSendOffFinished()
+    }
+    Column(
+        modifier =
+            Modifier.fillMaxWidth().graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                translationY = rise.value
+            },
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
         Surface(
             color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -641,6 +901,9 @@ private fun MessageBubble(
                 Text(message.body, style = MaterialTheme.typography.bodyMedium)
                 Text(timeLabel, style = MaterialTheme.typography.labelMedium)
             }
+        }
+        if (receipt != null) {
+            Avatar(receipt, modifier = Modifier.padding(top = 4.dp), size = 20.dp)
         }
     }
 }

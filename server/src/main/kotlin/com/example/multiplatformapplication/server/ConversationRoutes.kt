@@ -2,13 +2,17 @@ package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.BuyRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.MarkReadRequest
 import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.RequestStatus
+import com.example.multiplatformapplication.model.decodeChatFrame
+import com.example.multiplatformapplication.model.readBroadcastFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.principal
@@ -22,6 +26,7 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
+import io.ktor.websocket.readText
 
 fun Route.conversationRoutes(
     store: StudentStore,
@@ -85,6 +90,22 @@ fun Route.conversationRoutes(
     get("/conversations/{id}") {
         val conversation = participantConversation(store) ?: return@get
         call.respond(conversation)
+    }
+
+    post("/conversations/{id}/read") {
+        val conversation = participantConversation(store) ?: return@post
+        val student = call.principal<StudentPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+        val body = call.receive<MarkReadRequest>()
+        if (body.at <= 0L) {
+            return@post call.respond(HttpStatusCode.BadRequest, ApiError("Read cursor needs a time."))
+        }
+        val saved =
+            runCatching { store.markRead(conversation.id, student.userId, body.at) }.getOrNull()
+                ?: conversation
+        val stored =
+            if (student.userId == saved.buyerId) saved.buyerLastReadAt else saved.sellerLastReadAt
+        hub.publishRead(conversation.id, student.userId, stored ?: body.at)
+        call.respond(saved)
     }
 
     get("/conversations/{id}/messages") {
@@ -206,9 +227,29 @@ fun Route.conversationLiveRoute(
             return@webSocket
         }
         hub.join(conversation.id, this)
+        val joined = store.conversation(conversation.id)
+        if (joined != null) {
+            val peerId = if (student.userId == joined.buyerId) joined.sellerId else joined.buyerId
+            val peerRead = if (student.userId == joined.buyerId) joined.sellerLastReadAt else joined.buyerLastReadAt
+            if (peerRead != null) send(Frame.Text(readBroadcastFrame(peerId, peerRead)))
+        }
         try {
             for (frame in incoming) {
                 if (frame !is Frame.Text) continue
+                when (val event = runCatching { decodeChatFrame(frame.readText()) }.getOrNull()) {
+                    is ChatEvent.Read -> {
+                        val saved =
+                            runCatching { store.markRead(conversation.id, student.userId, event.at) }.getOrNull()
+                        val stored =
+                            when {
+                                saved == null -> event.at
+                                student.userId == saved.buyerId -> saved.buyerLastReadAt ?: event.at
+                                else -> saved.sellerLastReadAt ?: event.at
+                            }
+                        hub.publishRead(conversation.id, student.userId, stored)
+                    }
+                    else -> Unit
+                }
             }
         } finally {
             hub.leave(conversation.id, this)

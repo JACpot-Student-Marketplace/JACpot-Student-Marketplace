@@ -10,6 +10,7 @@ import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.ListingStatusUpdate
 import com.example.multiplatformapplication.model.LoginRequest
+import com.example.multiplatformapplication.model.MarkReadRequest
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
@@ -50,9 +51,12 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 class ApiException(
@@ -197,21 +201,47 @@ class JacpotApi(
 
     /** Messages stored after this socket connects. Offer frames on the same socket are ignored here. */
     override fun liveMessages(conversationId: String): Flow<Message> =
-        chatFrames(conversationId).mapNotNull { event -> (event as? ChatEvent.Text)?.message }
+        chatFrames(conversationId, emptyFlow()).mapNotNull { event -> (event as? ChatEvent.Text)?.message }
 
-    override fun liveEvents(conversationId: String): Flow<ChatEvent> = chatFrames(conversationId)
+    override fun liveEvents(
+        conversationId: String,
+        outgoing: Flow<String>,
+    ): Flow<ChatEvent> = chatFrames(conversationId, outgoing)
 
-    private fun chatFrames(conversationId: String): Flow<ChatEvent> =
+    override suspend fun markConversationRead(
+        conversationId: String,
+        at: Long,
+    ) {
+        http
+            .post("/conversations/$conversationId/read") {
+                contentType(ContentType.Application.Json)
+                setBody(MarkReadRequest(at))
+            }.requireSuccess()
+    }
+
+    private fun chatFrames(
+        conversationId: String,
+        framesToSend: Flow<String>,
+    ): Flow<ChatEvent> =
         flow {
             val sessionToken = token()?.takeIf { it.isNotBlank() } ?: return@flow
             http.webSocket(
-                path = "conversations/$conversationId/live",
+                path = "/conversations/$conversationId/live",
                 request = { url.parameters.append("token", sessionToken) },
             ) {
-                for (frame in incoming) {
-                    if (frame is Frame.Text) {
-                        emit(decodeChatFrame(frame.data.decodeToString()))
+                val sending =
+                    launch {
+                        framesToSend.collect { text -> send(Frame.Text(text)) }
                     }
+                try {
+                    for (frame in incoming) {
+                        if (frame is Frame.Text) {
+                            val event = runCatching { decodeChatFrame(frame.readText()) }.getOrNull() ?: continue
+                            emit(event)
+                        }
+                    }
+                } finally {
+                    sending.cancel()
                 }
             }
         }

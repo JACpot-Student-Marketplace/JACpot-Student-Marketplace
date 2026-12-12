@@ -17,12 +17,16 @@ import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.buyRequestActivityAt
+import com.example.multiplatformapplication.model.readRequestFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -54,9 +58,14 @@ class ChatViewModel(
     var readThrough: Map<String, Long> by mutableStateOf(emptyMap())
         private set
 
+    /** How far the other student has read in the open thread. */
+    var peerReadAt: Long? by mutableStateOf(null)
+        private set
+
     private var liveJob: Job? = null
     private var inboxJob: Job? = null
     private var openConversationId: String? = null
+    private var liveOut: MutableSharedFlow<String>? = null
     private var boundViewerId: String? = null
     private var loadedFor: String? = null
 
@@ -82,6 +91,7 @@ class ChatViewModel(
         val next = readThrough + (conversationId to at)
         readThrough = next
         readStore.save(viewerId, next)
+        notifyPeerRead(conversationId, at)
     }
 
     fun refresh() =
@@ -151,31 +161,52 @@ class ChatViewModel(
     fun open(conversationId: String) {
         liveJob?.cancel()
         openConversationId = conversationId
+        peerReadAt = null
+        val outgoing =
+            MutableSharedFlow<String>(
+                replay = 1,
+                extraBufferCapacity = 64,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
+        liveOut = outgoing
         liveJob =
             workScope.launch {
                 error = null
-                try {
-                    showHistory(conversationId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: ApiException) {
-                    error = e.message
-                    return@launch
-                } catch (_: Throwable) {
-                    error = "Could not reach JACpot. Try again."
-                    return@launch
+                launch {
+                    try {
+                        showHistory(conversationId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        error = e.message
+                    } catch (_: Throwable) {
+                        error = "Could not reach JACpot. Try again."
+                    }
                 }
                 while (isActive) {
+                    readThrough[conversationId]?.let { outgoing.tryEmit(readRequestFrame(it)) }
                     try {
-                        api.liveEvents(conversationId).collect { incoming ->
+                        api.liveEvents(conversationId, outgoing).collect { incoming ->
                             when (incoming) {
                                 is ChatEvent.Text -> {
                                     val merged = mergeMessage(messages[conversationId].orEmpty(), incoming.message)
                                     messages = messages + (conversationId to merged)
+                                    boundViewerId?.let { viewerId ->
+                                        markRead(viewerId, conversationId, incoming.message.createdAt)
+                                    }
                                 }
                                 is ChatEvent.Offer -> {
                                     val merged = mergeBuyRequest(buyRequests[conversationId].orEmpty(), incoming.buyRequest)
                                     buyRequests = buyRequests + (conversationId to merged)
+                                    boundViewerId?.let { viewerId ->
+                                        markRead(viewerId, conversationId, buyRequestActivityAt(incoming.buyRequest))
+                                    }
+                                }
+                                is ChatEvent.Read -> {
+                                    if (incoming.userId.isNotEmpty() && incoming.userId != boundViewerId) {
+                                        val seen = peerReadAt ?: Long.MIN_VALUE
+                                        if (incoming.at > seen) peerReadAt = incoming.at
+                                    }
                                 }
                             }
                         }
@@ -186,23 +217,53 @@ class ChatViewModel(
                     }
                     if (!isActive) break
                     delay(1_000)
-                    try {
-                        showHistory(conversationId)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // Keep the messages already shown and try the socket again.
+                    launch {
+                        try {
+                            showHistory(conversationId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Keep the messages already shown while the socket reconnects.
+                        }
                     }
                 }
             }
     }
 
+    private fun notifyPeerRead(
+        conversationId: String,
+        at: Long,
+    ) {
+        if (conversationId != openConversationId) return
+        liveOut?.tryEmit(readRequestFrame(at))
+        workScope.launch {
+            runCatching { api.markConversationRead(conversationId, at) }
+        }
+    }
+
     private suspend fun showHistory(conversationId: String) {
+        if (users.isEmpty()) {
+            try {
+                users = api.users()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Receipts can still use a generated glyph from the other student's id.
+            }
+        }
         val history = api.messages(conversationId).sortedBy { it.createdAt }
-        messages = messages + (conversationId to history)
+        val mergedMessages =
+            history.fold(messages[conversationId].orEmpty()) { current, incoming ->
+                mergeMessage(current, incoming)
+            }
+        messages = messages + (conversationId to mergedMessages)
         try {
             val offers = api.buyRequests(conversationId).sortedBy { it.createdAt }
-            buyRequests = buyRequests + (conversationId to offers)
+            val mergedOffers =
+                offers.fold(buyRequests[conversationId].orEmpty()) { current, incoming ->
+                    mergeBuyRequest(current, incoming)
+                }
+            buyRequests = buyRequests + (conversationId to mergedOffers)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -218,6 +279,7 @@ class ChatViewModel(
         if (openConversationId != conversationId) return
         liveJob?.cancel()
         liveJob = null
+        liveOut = null
         openConversationId = null
     }
 

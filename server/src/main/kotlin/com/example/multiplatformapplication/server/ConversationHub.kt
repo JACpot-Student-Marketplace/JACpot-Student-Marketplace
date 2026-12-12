@@ -2,6 +2,7 @@ package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.readBroadcastFrame
 import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.send
@@ -41,6 +42,14 @@ class ConversationHub {
 
     suspend fun publish(buyRequest: BuyRequest) {
         send(buyRequest.conversationId, Json.encodeToString(BuyRequest.serializer(), buyRequest))
+    }
+
+    suspend fun publishRead(
+        conversationId: String,
+        userId: String,
+        at: Long,
+    ) {
+        send(conversationId, readBroadcastFrame(userId, at))
     }
 
     private suspend fun send(
