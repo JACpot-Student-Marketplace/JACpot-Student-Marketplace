@@ -93,3 +93,12 @@ fun validateBuyRequest(buyRequest: BuyRequest): String? =
         buyRequest.priceCents > MAX_OFFER_CENTS -> "Price must be $10,000 or less."
         else -> null
     }
+
+/** Null means the link is fine. A blank link is allowed and removes the photo. */
+fun validatePhotoUrl(url: String): String? =
+    when {
+        url.isBlank() -> null
+        url.length > 2000 -> "Photo link must be 2000 characters or fewer."
+        !url.startsWith("https://") && !url.startsWith("http://") -> "Photo link must start with http:// or https://."
+        else -> null
+    }
