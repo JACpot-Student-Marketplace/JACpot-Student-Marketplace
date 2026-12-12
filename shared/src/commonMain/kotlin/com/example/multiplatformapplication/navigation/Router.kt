@@ -201,9 +201,14 @@ fun Router() {
                             )
                         }
                         entry<CreateRequestScreenKey> {
+                            // Matching reads the full listing list; refresh it while the student types their message.
+                            LaunchedEffect(Unit) { listings.refresh() }
                             CreateRequestScreen(
                                 onSubmit = { requests.create(it) { navigator.pop() } },
                                 error = requests.error,
+                                listings = listings.activeListings,
+                                listingsError = listings.error,
+                                currentUserId = auth.session?.user?.id,
                             )
                         }
                         entry<EditRequestScreenKey> { key ->
