@@ -186,7 +186,7 @@ fun ChatThreadScreen(
     }
 
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
-        val offerPanelHeight = maxHeight / 3
+        val offerPanelHeight = maxHeight / 2
         Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
