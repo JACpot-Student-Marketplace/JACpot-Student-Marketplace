@@ -237,7 +237,6 @@ fun Route.conversationLiveRoute(
             for (frame in incoming) {
                 if (frame !is Frame.Text) continue
                 when (val event = runCatching { decodeChatFrame(frame.readText()) }.getOrNull()) {
-                    is ChatEvent.Typing -> hub.publishTypingExcept(conversation.id, this, event.active)
                     is ChatEvent.Read -> {
                         val saved =
                             runCatching { store.markRead(conversation.id, student.userId, event.at) }.getOrNull()

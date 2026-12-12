@@ -354,7 +354,7 @@ class ChatViewModelTest {
         }
 
     @Test
-    fun typingHeartbeatsAndStopGoOutOnTheOpenSocket() =
+    fun readGoesOutOnTheOpenSocket() =
         runTest {
             val api = FakeConversationApi()
             api.events = flow { awaitCancellation() }
@@ -362,71 +362,9 @@ class ChatViewModelTest {
             viewModel.ensureReads("ada")
             viewModel.open("c")
             advanceUntilIdle()
-            viewModel.noteTyping(true)
-            runCurrent()
-            assertEquals(1, api.capturedOutgoing.count { it.contains("\"type\":\"typing\"") })
-            assertTrue(api.capturedOutgoing.last().contains("\"active\":true"))
-
-            advanceTimeBy(2_000)
-            runCurrent()
-            assertEquals(2, api.capturedOutgoing.count { it.contains("\"type\":\"typing\"") })
-
             viewModel.markRead("ada", "c", 40L)
             runCurrent()
             assertTrue(api.capturedOutgoing.any { it.contains("\"at\":40") })
-
-            viewModel.noteTyping(false)
-            runCurrent()
-            assertTrue(api.capturedOutgoing.last().contains("\"active\":false"))
-            val stoppedAt = api.capturedOutgoing.size
-            advanceTimeBy(4_000)
-            runCurrent()
-            assertEquals(stoppedAt, api.capturedOutgoing.size)
-
-            viewModel.noteTyping(true)
-            runCurrent()
-            viewModel.close("c")
-            val closedAt = api.capturedOutgoing.size
-            advanceTimeBy(4_000)
-            runCurrent()
-            assertEquals(closedAt, api.capturedOutgoing.size)
-            advanceUntilIdle()
-        }
-
-    @Test
-    fun inboundTypingStartsStopsAndExpiresAfterSilence() =
-        runTest {
-            val api = FakeConversationApi()
-            val incoming = Channel<ChatEvent>(Channel.UNLIMITED)
-            api.events =
-                flow {
-                    while (true) emit(incoming.receive())
-                }
-            val viewModel = ChatViewModel(api, this)
-            viewModel.open("c")
-            advanceUntilIdle()
-
-            incoming.send(ChatEvent.Typing(active = true))
-            runCurrent()
-            assertTrue(viewModel.peerTyping)
-            advanceTimeBy(2_500)
-            runCurrent()
-            assertTrue(viewModel.peerTyping)
-            incoming.send(ChatEvent.Typing(active = true))
-            runCurrent()
-            advanceTimeBy(2_500)
-            runCurrent()
-            assertTrue(viewModel.peerTyping)
-            advanceTimeBy(500)
-            runCurrent()
-            assertFalse(viewModel.peerTyping)
-
-            incoming.send(ChatEvent.Typing(active = true))
-            runCurrent()
-            assertTrue(viewModel.peerTyping)
-            incoming.send(ChatEvent.Typing(active = false))
-            runCurrent()
-            assertFalse(viewModel.peerTyping)
             viewModel.close("c")
             advanceUntilIdle()
         }

@@ -44,12 +44,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ConversationRouteTest {
@@ -261,7 +259,7 @@ class ConversationRouteTest {
     }
 
     @Test
-    fun typingReachesOnlyTheOtherStudentAndAReadIsStored() {
+    fun aReadFrameIsStoredAndBroadcast() {
         val store = InMemoryStudentStore()
         testApplication {
             application { module(store, PasswordHasher(cost = 4)) }
@@ -273,18 +271,6 @@ class ConversationRouteTest {
             val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
             val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
             val bobSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${bob.token}")
-
-            bobSocket.send(Frame.Text("""{"type":"typing","active":true}"""))
-            assertEquals(
-                ChatEvent.Typing(active = true),
-                decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
-            )
-            bobSocket.send(Frame.Text("""{"type":"typing","active":false}"""))
-            assertEquals(
-                ChatEvent.Typing(active = false),
-                decodeChatFrame(withTimeout(5_000) { (adaSocket.incoming.receive() as Frame.Text).readText() }),
-            )
-            assertNull(withTimeoutOrNull(300) { bobSocket.incoming.receive() })
 
             bobSocket.send(Frame.Text("""{"type":"read","at":50}"""))
             val read =

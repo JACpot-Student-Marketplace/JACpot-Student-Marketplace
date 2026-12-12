@@ -19,10 +19,6 @@ sealed interface ChatEvent {
         val buyRequest: BuyRequest,
     ) : ChatEvent
 
-    data class Typing(
-        val active: Boolean,
-    ) : ChatEvent
-
     data class Read(
         val userId: String,
         val at: Long,
@@ -43,10 +39,6 @@ fun decodeChatFrame(text: String): ChatEvent {
     val element = chatFrameJson.parseToJsonElement(text)
     val obj = element as? JsonObject ?: error("Chat frame was not an object")
     return when ((obj["type"] as? JsonPrimitive)?.contentOrNull) {
-        "typing" ->
-            ChatEvent.Typing(
-                active = (obj["active"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: true,
-            )
         "read" ->
             ChatEvent.Read(
                 userId = (obj["userId"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
@@ -61,21 +53,12 @@ fun decodeChatFrame(text: String): ChatEvent {
     }
 }
 
-fun typingFrame(active: Boolean = true): String =
-    chatFrameJson.encodeToString(TypingWire(type = "typing", active = active))
-
 fun readRequestFrame(at: Long): String = chatFrameJson.encodeToString(ReadRequestWire(type = "read", at = at))
 
 fun readBroadcastFrame(
     userId: String,
     at: Long,
 ): String = chatFrameJson.encodeToString(ReadBroadcastWire(type = "read", userId = userId, at = at))
-
-@Serializable
-private data class TypingWire(
-    val type: String,
-    val active: Boolean,
-)
 
 @Serializable
 private data class ReadRequestWire(

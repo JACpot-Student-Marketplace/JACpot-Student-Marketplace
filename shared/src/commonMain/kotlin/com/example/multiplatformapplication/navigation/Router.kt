@@ -214,13 +214,11 @@ fun Router() {
                                 viewerId = viewerId,
                                 buyRequests = threadOffers,
                                 error = chat.error,
-                                peerTyping = chat.peerTyping,
                                 peerReadAt =
                                     maxOf(
                                         chat.peerReadAt ?: Long.MIN_VALUE,
                                         openConversation?.let { peerStoredRead(it, viewerId) } ?: Long.MIN_VALUE,
                                     ).takeIf { it != Long.MIN_VALUE },
-                                onTyping = { chat.noteTyping(it) },
                                 onSend = { body -> chat.send(key.conversationId, body) },
                                 onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },
                                 onAcceptBuyRequest = { offerId -> chat.acceptBuyRequest(key.conversationId, offerId) },

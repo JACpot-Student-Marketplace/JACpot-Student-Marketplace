@@ -25,7 +25,7 @@ interface ConversationApi {
     fun liveMessages(conversationId: String): Flow<Message>
 
     /**
-     * Text, offer, typing, and read frames on the same socket.
+     * Text, offer, and read frames on the same socket.
      * [outgoing] is sent on that socket while it is open. Defaults to text frames from [liveMessages].
      */
     fun liveEvents(

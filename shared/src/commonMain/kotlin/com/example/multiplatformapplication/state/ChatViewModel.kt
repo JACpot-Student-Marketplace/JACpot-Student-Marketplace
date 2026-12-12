@@ -18,7 +18,6 @@ import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.readRequestFrame
-import com.example.multiplatformapplication.model.typingFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
@@ -58,20 +57,14 @@ class ChatViewModel(
     var readThrough: Map<String, Long> by mutableStateOf(emptyMap())
         private set
 
-    var peerTyping: Boolean by mutableStateOf(false)
-        private set
-
     /** How far the other student has read in the open thread. */
     var peerReadAt: Long? by mutableStateOf(null)
         private set
 
     private var liveJob: Job? = null
     private var inboxJob: Job? = null
-    private var typingHeartbeat: Job? = null
-    private var typingSilence: Job? = null
     private var openConversationId: String? = null
     private var liveOut: MutableSharedFlow<String>? = null
-    private var composing = false
     private var boundViewerId: String? = null
     private var loadedFor: String? = null
 
@@ -98,25 +91,6 @@ class ChatViewModel(
         readThrough = next
         readStore.save(viewerId, next)
         notifyPeerRead(conversationId, at)
-    }
-
-    /** Keeps the other student's indicator alive while this viewer has a non-empty draft. */
-    fun noteTyping(active: Boolean) {
-        if (active == composing) return
-        composing = active
-        typingHeartbeat?.cancel()
-        typingHeartbeat = null
-        if (!active) {
-            liveOut?.tryEmit(typingFrame(active = false))
-            return
-        }
-        typingHeartbeat =
-            workScope.launch {
-                while (isActive && composing) {
-                    liveOut?.emit(typingFrame(active = true))
-                    delay(TYPING_GAP_MS)
-                }
-            }
     }
 
     fun refresh() =
@@ -185,13 +159,8 @@ class ChatViewModel(
 
     fun open(conversationId: String) {
         liveJob?.cancel()
-        typingSilence?.cancel()
         openConversationId = conversationId
-        peerTyping = false
         peerReadAt = null
-        typingHeartbeat?.cancel()
-        typingHeartbeat = null
-        composing = false
         val outgoing =
             MutableSharedFlow<String>(
                 extraBufferCapacity = 64,
@@ -218,19 +187,12 @@ class ChatViewModel(
                         api.liveEvents(conversationId, outgoing).collect { incoming ->
                             when (incoming) {
                                 is ChatEvent.Text -> {
-                                    if (incoming.message.senderId != boundViewerId) {
-                                        peerTyping = false
-                                        typingSilence?.cancel()
-                                    }
                                     val merged = mergeMessage(messages[conversationId].orEmpty(), incoming.message)
                                     messages = messages + (conversationId to merged)
                                 }
                                 is ChatEvent.Offer -> {
                                     val merged = mergeBuyRequest(buyRequests[conversationId].orEmpty(), incoming.buyRequest)
                                     buyRequests = buyRequests + (conversationId to merged)
-                                }
-                                is ChatEvent.Typing -> {
-                                    if (incoming.active) showPeerTyping() else hidePeerTyping()
                                 }
                                 is ChatEvent.Read -> {
                                     if (incoming.userId.isNotEmpty() && incoming.userId != boundViewerId) {
@@ -258,22 +220,6 @@ class ChatViewModel(
                     }
                 }
             }
-    }
-
-    private fun showPeerTyping() {
-        peerTyping = true
-        typingSilence?.cancel()
-        typingSilence =
-            workScope.launch {
-                delay(TYPING_HOLD_MS)
-                peerTyping = false
-            }
-    }
-
-    private fun hidePeerTyping() {
-        typingSilence?.cancel()
-        typingSilence = null
-        peerTyping = false
     }
 
     private fun notifyPeerRead(
@@ -325,14 +271,8 @@ class ChatViewModel(
         if (openConversationId != conversationId) return
         liveJob?.cancel()
         liveJob = null
-        typingHeartbeat?.cancel()
-        typingHeartbeat = null
-        typingSilence?.cancel()
-        typingSilence = null
         liveOut = null
         openConversationId = null
-        peerTyping = false
-        composing = false
     }
 
     fun send(
@@ -419,8 +359,6 @@ class ChatViewModel(
 }
 
 private const val INBOX_POLL_MS = 2_000L
-private const val TYPING_GAP_MS = 2_000L
-private const val TYPING_HOLD_MS = 3_000L
 
 /** The POST response and the socket echo are the same stored row. */
 fun mergeMessage(
