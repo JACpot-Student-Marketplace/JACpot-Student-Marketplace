@@ -1,13 +1,19 @@
 package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.api.JacpotApi
+import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.AuthResponse
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.MAX_OFFER_CENTS
+import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.NewMessage
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.Request
+import com.example.multiplatformapplication.model.buyRequestPreview
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
@@ -338,6 +344,189 @@ class ConversationRouteTest {
             }
         }
     }
+
+    @Test
+    fun theBuyerCanSendEveryMeetupZoneIncludingFreeAndTheCeiling() =
+        timedConversationTest {
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val conversation = openedListingChat(ada, bob)
+            val zones =
+                listOf(
+                    MeetupZone.LIBRARY_ENTRANCE to 0L,
+                    MeetupZone.STEWART_CAFETERIA to MAX_OFFER_CENTS,
+                    MeetupZone.AME_ENTRANCE to 150L,
+                    MeetupZone.CASGRAIN_LOUNGE to 1_250L,
+                )
+            val saved =
+                zones.map { (zone, cents) ->
+                    val response = send(HttpCall.Post, offers(conversation.id), bob.token, offerJson(cents, zone))
+                    assertEquals(HttpStatusCode.Created, response.status)
+                    Json.decodeFromString<BuyRequest>(response.bodyAsText())
+                }
+            assertEquals(zones.map { it.first }, saved.map { it.meetupZone })
+            assertEquals(zones.map { it.second }, saved.map { it.priceCents })
+            assertTrue(saved.all { it.buyerId == bob.user.id && it.status == OfferStatus.PENDING && it.decidedAt == null })
+            val listed =
+                Json.decodeFromString<List<Conversation>>(
+                    send(HttpCall.Get, "/conversations", bob.token).bodyAsText(),
+                )
+            assertEquals(buyRequestPreview(saved.last()), listed.single { it.id == conversation.id }.lastMessageBody)
+        }
+
+    @Test
+    fun theSellerAThirdStudentAndAnAnonymousCallerCannotSendAndBadPricesAreRejected() =
+        timedConversationTest {
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val cara = signIn("cara")
+            val conversation = openedListingChat(ada, bob)
+            val library = offerJson(100L, MeetupZone.LIBRARY_ENTRANCE)
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                send(HttpCall.Post, offers(conversation.id), ada.token, library).status,
+            )
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                send(HttpCall.Post, offers(conversation.id), cara.token, library).status,
+            )
+            assertEquals(
+                HttpStatusCode.Unauthorized,
+                client
+                    .post(offers(conversation.id)) {
+                        contentType(ContentType.Application.Json)
+                        setBody(library)
+                    }.status,
+            )
+            assertEquals(
+                "Offer price must be zero or greater.",
+                errorOf(send(HttpCall.Post, offers(conversation.id), bob.token, offerJson(-1L, MeetupZone.LIBRARY_ENTRANCE))),
+            )
+            assertEquals(
+                "Price must be $10,000 or less.",
+                errorOf(
+                    send(
+                        HttpCall.Post,
+                        offers(conversation.id),
+                        bob.token,
+                        offerJson(MAX_OFFER_CENTS + 1, MeetupZone.LIBRARY_ENTRANCE),
+                    ),
+                ),
+            )
+        }
+
+    @Test
+    fun onARequestThePosterIsTheBuyerAndTheOtherStudentIsTheSeller() =
+        timedConversationTest {
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val requestId = createRequest(ada.token)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"requestId":"$requestId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            assertEquals(ada.user.id, conversation.buyerId)
+            assertEquals(bob.user.id, conversation.sellerId)
+            val library = offerJson(500L, MeetupZone.LIBRARY_ENTRANCE)
+            assertEquals(HttpStatusCode.Forbidden, send(HttpCall.Post, offers(conversation.id), bob.token, library).status)
+            val sent = send(HttpCall.Post, offers(conversation.id), ada.token, library)
+            assertEquals(HttpStatusCode.Created, sent.status)
+            assertEquals(ada.user.id, Json.decodeFromString<BuyRequest>(sent.bodyAsText()).buyerId)
+        }
+
+    @Test
+    fun onlyTheTwoParticipantsLoadOffersOldestFirst() =
+        timedConversationTest {
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val cara = signIn("cara")
+            val conversation = openedListingChat(ada, bob)
+            val first = postOffer(conversation.id, bob.token, 100L, MeetupZone.LIBRARY_ENTRANCE)
+            val second = postOffer(conversation.id, bob.token, 200L, MeetupZone.AME_ENTRANCE)
+            val loaded =
+                Json.decodeFromString<List<BuyRequest>>(
+                    send(HttpCall.Get, offers(conversation.id), ada.token).bodyAsText(),
+                )
+            assertEquals(listOf(first.id, second.id), loaded.map { it.id })
+            assertTrue(loaded[0].createdAt < loaded[1].createdAt)
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                send(HttpCall.Get, offers(conversation.id), cara.token).status,
+            )
+            assertEquals(HttpStatusCode.Unauthorized, client.get(offers(conversation.id)).status)
+        }
+
+    @Test
+    fun theSellerCanDecideAndASecondDecisionIsRejected() =
+        timedConversationTest {
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val cara = signIn("cara")
+            val conversation = openedListingChat(ada, bob)
+            val offer = postOffer(conversation.id, bob.token, 1_500L, MeetupZone.STEWART_CAFETERIA)
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                send(HttpCall.Post, decide(conversation.id, offer.id, "accept"), bob.token).status,
+            )
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                send(HttpCall.Post, decide(conversation.id, offer.id, "accept"), cara.token).status,
+            )
+            assertEquals(
+                "Buy Request not found.",
+                errorOf(send(HttpCall.Post, decide(conversation.id, "missing", "accept"), ada.token)),
+            )
+            val accepted =
+                Json.decodeFromString<BuyRequest>(
+                    send(HttpCall.Post, decide(conversation.id, offer.id, "accept"), ada.token).bodyAsText(),
+                )
+            assertEquals(OfferStatus.ACCEPTED, accepted.status)
+            assertTrue(accepted.decidedAt != null && accepted.decidedAt!! > offer.createdAt)
+            assertEquals(
+                "This offer has already been decided.",
+                errorOf(send(HttpCall.Post, decide(conversation.id, offer.id, "reject"), ada.token)),
+            )
+
+            val another = postOffer(conversation.id, bob.token, 900L, MeetupZone.CASGRAIN_LOUNGE)
+            val declined =
+                Json.decodeFromString<BuyRequest>(
+                    send(HttpCall.Post, decide(conversation.id, another.id, "reject"), ada.token).bodyAsText(),
+                )
+            assertEquals(OfferStatus.DECLINED, declined.status)
+            val listed =
+                Json.decodeFromString<List<Conversation>>(
+                    send(HttpCall.Get, "/conversations", ada.token).bodyAsText(),
+                )
+            assertEquals(buyRequestPreview(declined), listed.single { it.id == conversation.id }.lastMessageBody)
+        }
+
+    @Test
+    fun bothParticipantsReceiveTheOfferLiveAndAThirdStudentDoesNot() {
+        var now = 1_700_000_000_000L
+        val store = InMemoryStudentStore()
+        testApplication {
+            application {
+                module(store, PasswordHasher(cost = 4)) {
+                    now += 1_000
+                    now
+                }
+            }
+            val sockets = createClient { install(WebSockets) }
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val cara = signIn("cara")
+            val conversation = openedListingChat(ada, bob)
+            val adaSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${ada.token}")
+            val bobSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${bob.token}")
+            val caraSocket = sockets.webSocketSession("/conversations/${conversation.id}/live?token=${cara.token}")
+            val rejected = caraSocket.closeReason.await()
+            assertEquals("Forbidden", rejected?.message)
+
+            val saved = postOffer(conversation.id, bob.token, 1_500L, MeetupZone.LIBRARY_ENTRANCE)
+            assertEquals(saved, receiveOffer(adaSocket))
+            assertEquals(saved, receiveOffer(bobSocket))
+            adaSocket.close()
+            bobSocket.close()
+        }
+    }
 }
 
 private enum class HttpCall { Get, Post, Put }
@@ -349,6 +538,64 @@ private fun conversationTest(block: suspend ApplicationTestBuilder.(InMemoryStud
         block(store)
     }
 }
+
+private fun timedConversationTest(block: suspend ApplicationTestBuilder.(InMemoryStudentStore) -> Unit) {
+    var now = 1_700_000_000_000L
+    val store = InMemoryStudentStore()
+    testApplication {
+        application {
+            module(store, PasswordHasher(cost = 4)) {
+                now += 1_000
+                now
+            }
+        }
+        block(store)
+    }
+}
+
+private suspend fun ApplicationTestBuilder.openedListingChat(
+    seller: AuthResponse,
+    buyer: AuthResponse,
+): Conversation {
+    val listingId = createListing(seller)
+    val opened = send(HttpCall.Post, "/conversations", buyer.token, """{"listingId":"$listingId"}""")
+    return Json.decodeFromString(opened.bodyAsText())
+}
+
+private fun offers(conversationId: String) = "/conversations/$conversationId/buy-requests"
+
+private fun decide(
+    conversationId: String,
+    offerId: String,
+    action: String,
+) = "/conversations/$conversationId/buy-requests/$offerId/$action"
+
+private fun offerJson(
+    cents: Long,
+    zone: MeetupZone,
+) = """{"priceCents":$cents,"meetupZone":"${zone.name}"}"""
+
+private suspend fun ApplicationTestBuilder.postOffer(
+    conversationId: String,
+    token: String,
+    cents: Long,
+    zone: MeetupZone,
+): BuyRequest {
+    val response = send(HttpCall.Post, offers(conversationId), token, offerJson(cents, zone))
+    assertEquals(HttpStatusCode.Created, response.status)
+    return Json.decodeFromString(response.bodyAsText())
+}
+
+private suspend fun errorOf(response: HttpResponse): String {
+    assertTrue(response.status.value >= 400)
+    return Json.decodeFromString<ApiError>(response.bodyAsText()).error
+}
+
+private suspend fun receiveOffer(socket: WebSocketSession): BuyRequest =
+    withTimeout(5_000) {
+        val frame = socket.incoming.receive() as Frame.Text
+        Json.decodeFromString(frame.readText())
+    }
 
 private suspend fun ApplicationTestBuilder.signIn(name: String): AuthResponse {
     val email = "$name@johnabbottcollege.net"
