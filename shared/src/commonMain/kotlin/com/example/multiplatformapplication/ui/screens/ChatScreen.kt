@@ -1,5 +1,6 @@
 package com.example.multiplatformapplication.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -48,8 +49,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -98,12 +102,14 @@ import com.example.multiplatformapplication.navigation.EditRequestScreenKey
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
+import com.example.multiplatformapplication.ui.components.Avatar
 import com.example.multiplatformapplication.ui.components.BuyRequestCard
 import com.example.multiplatformapplication.ui.components.BuyRequestComposer
 import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -230,6 +236,9 @@ fun ChatThreadScreen(
     onAcceptBuyRequest: (String) -> Unit = {},
     onRejectBuyRequest: (String) -> Unit = {},
     onBack: () -> Unit,
+    peerTyping: Boolean = false,
+    peerReadAt: Long? = null,
+    onTyping: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navigator = LocalNavigator.current
@@ -250,9 +259,54 @@ fun ChatThreadScreen(
     val timeline =
         (messages.map { ThreadEntry.Text(it) } + buyRequests.map { ThreadEntry.Offer(it) })
             .sortedBy { it.createdAt }
+    val scope = rememberCoroutineScope()
+    var followLatest by remember { mutableStateOf(true) }
+    var scrollForSend by remember { mutableStateOf(false) }
+    var autoScrolling by remember { mutableStateOf(false) }
+    var launchedId by remember { mutableStateOf<String?>(null) }
+    var knownIds by remember { mutableStateOf(emptySet<String>()) }
+    var sawHistory by remember { mutableStateOf(false) }
+    val rowCount = timeline.size + if (peerTyping) 1 else 0
+    val otherId = conversation?.let { if (it.buyerId == viewerId) it.sellerId else it.buyerId }
+    val otherUser = otherId?.let { id -> users.firstOrNull { it.id == id } }
+    val receiptId =
+        if (peerReadAt == null) {
+            null
+        } else {
+            messages
+                .filter { it.senderId == viewerId && it.createdAt <= peerReadAt }
+                .maxByOrNull { it.createdAt }
+                ?.id
+        }
 
-    LaunchedEffect(timeline.size) {
-        if (timeline.isNotEmpty()) listState.animateScrollToItem(timeline.lastIndex)
+    LaunchedEffect(draft) { onTyping(draft.isNotBlank()) }
+    LaunchedEffect(messages) {
+        val ids = messages.map { it.id }.toSet()
+        val fresh = messages.filter { it.senderId == viewerId && it.id !in knownIds }
+        if (sawHistory && fresh.isNotEmpty()) {
+            launchedId = fresh.maxBy { it.createdAt }.id
+            scrollForSend = true
+        }
+        knownIds = ids
+        sawHistory = true
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling || autoScrolling) return@collect
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@collect
+            followLatest = last >= info.totalItemsCount - 1
+        }
+    }
+    LaunchedEffect(timeline.lastOrNull()?.key, peerTyping) {
+        if (rowCount == 0) return@LaunchedEffect
+        if (followLatest || scrollForSend) {
+            autoScrolling = true
+            listState.animateScrollToItem(rowCount - 1)
+            followLatest = true
+            scrollForSend = false
+            autoScrolling = false
+        }
     }
 
     BoxWithConstraints(modifier.fillMaxSize().fitInside(WindowInsetsRulers.Ime.current)) {
@@ -289,32 +343,64 @@ fun ChatThreadScreen(
                 }
             }
             HorizontalDivider()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(timeline, key = { it.key }) { entry ->
-                    when (entry) {
-                        is ThreadEntry.Text ->
-                            MessageBubble(
-                                message = entry.message,
-                                mine = entry.message.senderId == viewerId,
-                                senderName = studentName(entry.message.senderId, users),
-                                timeLabel = formatTimeAgo(entry.message.createdAt, now),
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(timeline, key = { it.key }) { entry ->
+                        when (entry) {
+                            is ThreadEntry.Text ->
+                                MessageBubble(
+                                    message = entry.message,
+                                    mine = entry.message.senderId == viewerId,
+                                    senderName = studentName(entry.message.senderId, users),
+                                    timeLabel = formatTimeAgo(entry.message.createdAt, now),
+                                    sendOff = entry.message.id == launchedId,
+                                    onSendOffFinished = { if (launchedId == entry.message.id) launchedId = null },
+                                    receipt = if (entry.message.id == receiptId) otherUser else null,
+                                )
+                            is ThreadEntry.Offer ->
+                                BuyRequestCard(
+                                    buyRequest = entry.buyRequest,
+                                    fromBuyer = entry.buyRequest.buyerId == viewerId,
+                                    canDecide =
+                                        entry.buyRequest.status == OfferStatus.PENDING &&
+                                            entry.buyRequest.buyerId != viewerId,
+                                    timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
+                                    onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
+                                    onReject = { onRejectBuyRequest(entry.buyRequest.id) },
+                                )
+                        }
+                    }
+                    if (peerTyping) {
+                        item(key = "typing") { TypingBubble() }
+                    }
+                }
+                if (!followLatest && rowCount > 0) {
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                autoScrolling = true
+                                listState.animateScrollToItem(rowCount - 1)
+                                followLatest = true
+                                autoScrolling = false
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(40.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 2.dp,
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                SendArrow,
+                                contentDescription = "Latest messages",
+                                modifier = Modifier.graphicsLayer { rotationZ = 180f },
                             )
-                        is ThreadEntry.Offer ->
-                            BuyRequestCard(
-                                buyRequest = entry.buyRequest,
-                                fromBuyer = entry.buyRequest.buyerId == viewerId,
-                                canDecide =
-                                    entry.buyRequest.status == OfferStatus.PENDING &&
-                                        entry.buyRequest.buyerId != viewerId,
-                                timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
-                                onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
-                                onReject = { onRejectBuyRequest(entry.buyRequest.id) },
-                            )
+                        }
                     }
                 }
             }
@@ -773,10 +859,35 @@ private fun MessageBubble(
     mine: Boolean,
     senderName: String,
     timeLabel: String,
+    sendOff: Boolean = false,
+    onSendOffFinished: () -> Unit = {},
+    receipt: User? = null,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+    val density = LocalDensity.current
+    val scale = remember { Animatable(if (sendOff) 0.55f else 1f) }
+    val rise = remember { Animatable(if (sendOff) with(density) { 36.dp.toPx() } else 0f) }
+    LaunchedEffect(sendOff) {
+        if (!sendOff) return@LaunchedEffect
+        launch {
+            scale.animateTo(
+                1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            )
+        }
+        rise.animateTo(
+            0f,
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        )
+        onSendOffFinished()
+    }
+    Column(
+        modifier =
+            Modifier.fillMaxWidth().graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                translationY = rise.value
+            },
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
         Surface(
             color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -791,6 +902,24 @@ private fun MessageBubble(
                 Text(timeLabel, style = MaterialTheme.typography.labelMedium)
             }
         }
+        if (receipt != null) {
+            Avatar(receipt, modifier = Modifier.padding(top = 4.dp), size = 20.dp)
+        }
+    }
+}
+
+@Composable
+private fun TypingBubble() {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Text(
+            "···",
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 

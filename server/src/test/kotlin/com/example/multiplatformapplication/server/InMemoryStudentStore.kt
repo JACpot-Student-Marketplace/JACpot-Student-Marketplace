@@ -200,6 +200,31 @@ class InMemoryStudentStore : StudentStore {
 
     override suspend fun conversation(id: String): Conversation? = synchronized(lock) { conversationRows.find { it.id == id } }
 
+    override suspend fun markRead(
+        conversationId: String,
+        userId: String,
+        at: Long,
+    ): Conversation? =
+        synchronized(lock) {
+            val index = conversationRows.indexOfFirst { it.id == conversationId }
+            if (index < 0) return null
+            val current = conversationRows[index]
+            val updated =
+                when (userId) {
+                    current.buyerId -> {
+                        val seen = current.buyerLastReadAt ?: Long.MIN_VALUE
+                        if (at <= seen) current else current.copy(buyerLastReadAt = at)
+                    }
+                    current.sellerId -> {
+                        val seen = current.sellerLastReadAt ?: Long.MIN_VALUE
+                        if (at <= seen) current else current.copy(sellerLastReadAt = at)
+                    }
+                    else -> return null
+                }
+            conversationRows[index] = updated
+            updated
+        }
+
     override suspend fun messages(conversationId: String): List<Message> =
         synchronized(lock) {
             messageRows.filter { it.conversationId == conversationId }.sortedBy { it.createdAt }

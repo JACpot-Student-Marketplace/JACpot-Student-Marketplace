@@ -17,14 +17,18 @@ import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.readRequestFrame
+import com.example.multiplatformapplication.model.typingFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import com.example.multiplatformapplication.model.validateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 class ChatViewModel(
     private val api: ConversationApi,
@@ -54,9 +58,19 @@ class ChatViewModel(
     var readThrough: Map<String, Long> by mutableStateOf(emptyMap())
         private set
 
+    var peerTyping: Boolean by mutableStateOf(false)
+        private set
+
+    /** How far the other student has read in the open thread. */
+    var peerReadAt: Long? by mutableStateOf(null)
+        private set
+
     private var liveJob: Job? = null
     private var inboxJob: Job? = null
+    private var typingSilence: Job? = null
     private var openConversationId: String? = null
+    private var liveOut: MutableSharedFlow<String>? = null
+    private var lastTypingAt: Long = 0L
     private var boundViewerId: String? = null
     private var loadedFor: String? = null
 
@@ -82,6 +96,19 @@ class ChatViewModel(
         val next = readThrough + (conversationId to at)
         readThrough = next
         readStore.save(viewerId, next)
+        if (conversationId == openConversationId) liveOut?.tryEmit(readRequestFrame(at))
+    }
+
+    /** While the draft has text, tell the other student at most once every couple of seconds. */
+    fun noteTyping(active: Boolean) {
+        if (!active) {
+            lastTypingAt = 0L
+            return
+        }
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (now - lastTypingAt < TYPING_GAP_MS) return
+        lastTypingAt = now
+        liveOut?.tryEmit(typingFrame())
     }
 
     fun refresh() =
@@ -150,7 +177,13 @@ class ChatViewModel(
 
     fun open(conversationId: String) {
         liveJob?.cancel()
+        typingSilence?.cancel()
         openConversationId = conversationId
+        peerTyping = false
+        peerReadAt = null
+        lastTypingAt = 0L
+        val outgoing = MutableSharedFlow<String>(replay = 8, extraBufferCapacity = 8)
+        liveOut = outgoing
         liveJob =
             workScope.launch {
                 error = null
@@ -167,15 +200,26 @@ class ChatViewModel(
                 }
                 while (isActive) {
                     try {
-                        api.liveEvents(conversationId).collect { incoming ->
+                        api.liveEvents(conversationId, outgoing).collect { incoming ->
                             when (incoming) {
                                 is ChatEvent.Text -> {
+                                    if (incoming.message.senderId != boundViewerId) {
+                                        peerTyping = false
+                                        typingSilence?.cancel()
+                                    }
                                     val merged = mergeMessage(messages[conversationId].orEmpty(), incoming.message)
                                     messages = messages + (conversationId to merged)
                                 }
                                 is ChatEvent.Offer -> {
                                     val merged = mergeBuyRequest(buyRequests[conversationId].orEmpty(), incoming.buyRequest)
                                     buyRequests = buyRequests + (conversationId to merged)
+                                }
+                                ChatEvent.Typing -> showPeerTyping()
+                                is ChatEvent.Read -> {
+                                    if (incoming.userId.isNotEmpty() && incoming.userId != boundViewerId) {
+                                        val seen = peerReadAt ?: Long.MIN_VALUE
+                                        if (incoming.at > seen) peerReadAt = incoming.at
+                                    }
                                 }
                             }
                         }
@@ -194,6 +238,16 @@ class ChatViewModel(
                         // Keep the messages already shown and try the socket again.
                     }
                 }
+            }
+    }
+
+    private fun showPeerTyping() {
+        peerTyping = true
+        typingSilence?.cancel()
+        typingSilence =
+            workScope.launch {
+                delay(TYPING_HOLD_MS)
+                peerTyping = false
             }
     }
 
@@ -218,7 +272,12 @@ class ChatViewModel(
         if (openConversationId != conversationId) return
         liveJob?.cancel()
         liveJob = null
+        typingSilence?.cancel()
+        typingSilence = null
+        liveOut = null
         openConversationId = null
+        peerTyping = false
+        lastTypingAt = 0L
     }
 
     fun send(
@@ -305,6 +364,8 @@ class ChatViewModel(
 }
 
 private const val INBOX_POLL_MS = 2_000L
+private const val TYPING_GAP_MS = 2_000L
+private const val TYPING_HOLD_MS = 3_000L
 
 /** The POST response and the socket echo are the same stored row. */
 fun mergeMessage(

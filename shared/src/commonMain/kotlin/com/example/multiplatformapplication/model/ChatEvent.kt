@@ -1,8 +1,12 @@
 package com.example.multiplatformapplication.model
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.longOrNull
 
 sealed interface ChatEvent {
     data class Text(
@@ -12,6 +16,13 @@ sealed interface ChatEvent {
     data class Offer(
         val buyRequest: BuyRequest,
     ) : ChatEvent
+
+    data object Typing : ChatEvent
+
+    data class Read(
+        val userId: String,
+        val at: Long,
+    ) : ChatEvent
 }
 
 private val chatFrameJson = Json { ignoreUnknownKeys = true }
@@ -20,9 +31,45 @@ private val chatFrameJson = Json { ignoreUnknownKeys = true }
 fun decodeChatFrame(text: String): ChatEvent {
     val element = chatFrameJson.parseToJsonElement(text)
     val obj = element as? JsonObject ?: error("Chat frame was not an object")
-    return if ("meetupZone" in obj) {
-        ChatEvent.Offer(chatFrameJson.decodeFromJsonElement(element))
-    } else {
-        ChatEvent.Text(chatFrameJson.decodeFromJsonElement(element))
+    return when ((obj["type"] as? JsonPrimitive)?.contentOrNull) {
+        "typing" -> ChatEvent.Typing
+        "read" ->
+            ChatEvent.Read(
+                userId = (obj["userId"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                at = (obj["at"] as? JsonPrimitive)?.longOrNull ?: error("Read frame needs at"),
+            )
+        else ->
+            if ("meetupZone" in obj) {
+                ChatEvent.Offer(chatFrameJson.decodeFromJsonElement(element))
+            } else {
+                ChatEvent.Text(chatFrameJson.decodeFromJsonElement(element))
+            }
     }
 }
+
+fun typingFrame(): String = chatFrameJson.encodeToString(TypingWire(type = "typing"))
+
+fun readRequestFrame(at: Long): String = chatFrameJson.encodeToString(ReadRequestWire(type = "read", at = at))
+
+fun readBroadcastFrame(
+    userId: String,
+    at: Long,
+): String = chatFrameJson.encodeToString(ReadBroadcastWire(type = "read", userId = userId, at = at))
+
+@Serializable
+private data class TypingWire(
+    val type: String,
+)
+
+@Serializable
+private data class ReadRequestWire(
+    val type: String,
+    val at: Long,
+)
+
+@Serializable
+private data class ReadBroadcastWire(
+    val type: String,
+    val userId: String,
+    val at: Long,
+)

@@ -2,6 +2,7 @@ package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.ApiError
 import com.example.multiplatformapplication.model.BuyRequest
+import com.example.multiplatformapplication.model.ChatEvent
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.NewBuyRequest
@@ -9,6 +10,8 @@ import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.RequestStatus
+import com.example.multiplatformapplication.model.decodeChatFrame
+import com.example.multiplatformapplication.model.readBroadcastFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.principal
@@ -22,6 +25,7 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
+import io.ktor.websocket.readText
 
 fun Route.conversationRoutes(
     store: StudentStore,
@@ -206,9 +210,29 @@ fun Route.conversationLiveRoute(
             return@webSocket
         }
         hub.join(conversation.id, this)
+        val joined = store.conversation(conversation.id)
+        if (joined != null) {
+            val peerId = if (student.userId == joined.buyerId) joined.sellerId else joined.buyerId
+            val peerRead = if (student.userId == joined.buyerId) joined.sellerLastReadAt else joined.buyerLastReadAt
+            if (peerRead != null) send(Frame.Text(readBroadcastFrame(peerId, peerRead)))
+        }
         try {
             for (frame in incoming) {
                 if (frame !is Frame.Text) continue
+                when (val event = runCatching { decodeChatFrame(frame.readText()) }.getOrNull()) {
+                    is ChatEvent.Typing -> hub.publishTypingExcept(conversation.id, this)
+                    is ChatEvent.Read -> {
+                        val saved = store.markRead(conversation.id, student.userId, event.at) ?: continue
+                        val stored =
+                            if (student.userId == saved.buyerId) {
+                                saved.buyerLastReadAt
+                            } else {
+                                saved.sellerLastReadAt
+                            } ?: event.at
+                        hub.publishRead(conversation.id, student.userId, stored)
+                    }
+                    else -> Unit
+                }
             }
         } finally {
             hub.leave(conversation.id, this)

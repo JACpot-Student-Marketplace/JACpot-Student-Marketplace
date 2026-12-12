@@ -72,6 +72,13 @@ interface StudentStore {
 
     suspend fun conversation(id: String): Conversation?
 
+    /** Moves this student's read cursor forward. Returns null when they are not in the conversation. */
+    suspend fun markRead(
+        conversationId: String,
+        userId: String,
+        at: Long,
+    ): Conversation?
+
     suspend fun messages(conversationId: String): List<Message>
 
     suspend fun addMessage(

@@ -2,6 +2,8 @@ package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Message
+import com.example.multiplatformapplication.model.readBroadcastFrame
+import com.example.multiplatformapplication.model.typingFrame
 import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.send
@@ -43,13 +45,29 @@ class ConversationHub {
         send(buyRequest.conversationId, Json.encodeToString(BuyRequest.serializer(), buyRequest))
     }
 
+    suspend fun publishTypingExcept(
+        conversationId: String,
+        sender: WebSocketSession,
+    ) {
+        send(conversationId, typingFrame(), except = sender)
+    }
+
+    suspend fun publishRead(
+        conversationId: String,
+        userId: String,
+        at: Long,
+    ) {
+        send(conversationId, readBroadcastFrame(userId, at))
+    }
+
     private suspend fun send(
         conversationId: String,
         text: String,
+        except: WebSocketSession? = null,
     ) {
         val targets =
             mutex.withLock {
-                sessions[conversationId]?.toList().orEmpty()
+                sessions[conversationId]?.filter { it !== except }.orEmpty()
             }
         if (targets.isEmpty()) return
         val failed = mutableListOf<WebSocketSession>()

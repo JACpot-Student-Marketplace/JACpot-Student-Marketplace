@@ -482,6 +482,31 @@ class SupabaseGateway(
         return response.body<List<ConversationRow>>().map { it.toConversation() }
     }
 
+    override suspend fun markRead(
+        conversationId: String,
+        userId: String,
+        at: Long,
+    ): Conversation? {
+        val current = conversation(conversationId) ?: return null
+        val column =
+            when (userId) {
+                current.buyerId -> "buyer_last_read_at"
+                current.sellerId -> "seller_last_read_at"
+                else -> return null
+            }
+        val seen = if (userId == current.buyerId) current.buyerLastReadAt else current.sellerLastReadAt
+        if (seen != null && at <= seen) return current
+        val response =
+            http.patch("$rest/conversations") {
+                parameter("id", "eq.$conversationId")
+                header("Prefer", "return=representation")
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put(column, Instant.ofEpochMilli(at).toString()) })
+            }
+        if (!response.status.isSuccess()) error("Could not update read cursor (${response.status.value})")
+        return response.body<List<ConversationRow>>().firstOrNull()?.toConversation() ?: current
+    }
+
     override suspend fun conversation(id: String): Conversation? {
         val response =
             http.get("$rest/conversations") {
@@ -869,7 +894,7 @@ private data class PhotoInsert(
 )
 
 private const val CONVERSATION_COLUMNS =
-    "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at,last_message_body"
+    "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at,last_message_body,buyer_last_read_at,seller_last_read_at"
 
 private const val MESSAGE_COLUMNS =
     "id,conversation_id,sender_id,body,created_at"
@@ -894,6 +919,8 @@ private data class ConversationRow(
     @SerialName("created_at") val createdAt: String,
     @SerialName("last_message_at") val lastMessageAt: String,
     @SerialName("last_message_body") val lastMessageBody: String? = null,
+    @SerialName("buyer_last_read_at") val buyerLastReadAt: String? = null,
+    @SerialName("seller_last_read_at") val sellerLastReadAt: String? = null,
 ) {
     fun toConversation(): Conversation =
         Conversation(
@@ -905,6 +932,8 @@ private data class ConversationRow(
             createdAt = Instant.parse(createdAt).toEpochMilli(),
             lastMessageAt = Instant.parse(lastMessageAt).toEpochMilli(),
             lastMessageBody = lastMessageBody,
+            buyerLastReadAt = buyerLastReadAt?.let { Instant.parse(it).toEpochMilli() },
+            sellerLastReadAt = sellerLastReadAt?.let { Instant.parse(it).toEpochMilli() },
         )
 }
 

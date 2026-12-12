@@ -37,6 +37,10 @@ class BuyRequestTest {
         val message = Message("m", "c", "s", "Hi", 1)
         val decoded = decodeChatFrame(Json.encodeToString(message))
         assertEquals(ChatEvent.Text(message), decoded)
+        assertEquals(ChatEvent.Typing, decodeChatFrame("""{"type":"typing"}"""))
+        val read = assertIs<ChatEvent.Read>(decodeChatFrame("""{"type":"read","userId":"ada","at":50}"""))
+        assertEquals("ada", read.userId)
+        assertEquals(50L, read.at)
     }
 
     @Test

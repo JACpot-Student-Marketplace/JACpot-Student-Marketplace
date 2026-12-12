@@ -452,7 +452,10 @@ private class FakeConversationApi : ConversationApi {
 
     override fun liveMessages(conversationId: String): Flow<Message> = live
 
-    override fun liveEvents(conversationId: String): Flow<ChatEvent> = events ?: super.liveEvents(conversationId)
+    override fun liveEvents(
+        conversationId: String,
+        outgoing: Flow<String>,
+    ): Flow<ChatEvent> = events ?: super.liveEvents(conversationId, outgoing)
 
     override suspend fun buyRequests(conversationId: String): List<BuyRequest> {
         offerError?.let { throw it }
