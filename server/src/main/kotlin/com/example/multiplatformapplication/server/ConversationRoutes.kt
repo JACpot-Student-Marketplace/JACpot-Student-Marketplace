@@ -114,9 +114,6 @@ fun Route.conversationRoutes(
     post("/conversations/{id}/buy-requests") {
         val conversation = participantConversation(store) ?: return@post
         val student = call.principal<StudentPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
-        if (student.userId != conversation.buyerId) {
-            return@post call.respond(HttpStatusCode.Forbidden, ApiError("Only the buyer can send a Buy Request."))
-        }
         val body = call.receive<NewBuyRequest>()
         val draft =
             BuyRequest(
@@ -162,9 +159,6 @@ private suspend fun RoutingContext.decideBuyRequest(
 ) {
     val conversation = participantConversation(store) ?: return
     val student = call.principal<StudentPrincipal>() ?: return call.respond(HttpStatusCode.Unauthorized)
-    if (student.userId != conversation.sellerId) {
-        return call.respond(HttpStatusCode.Forbidden, ApiError("Only the seller can accept or reject a Buy Request."))
-    }
     val offerId = call.parameters["offerId"]
     if (offerId.isNullOrBlank()) {
         return call.respond(HttpStatusCode.NotFound, ApiError("Buy Request not found."))
@@ -172,6 +166,12 @@ private suspend fun RoutingContext.decideBuyRequest(
     val existing = store.buyRequest(conversation.id, offerId)
     if (existing == null) {
         return call.respond(HttpStatusCode.NotFound, ApiError("Buy Request not found."))
+    }
+    if (student.userId == existing.buyerId) {
+        return call.respond(
+            HttpStatusCode.Forbidden,
+            ApiError("Only the other student can accept or reject a Buy Request."),
+        )
     }
     if (existing.status != OfferStatus.PENDING) {
         return call.respond(HttpStatusCode.Conflict, ApiError("This offer has already been decided."))

@@ -178,6 +178,7 @@ fun ChatThreadScreen(
     val linked = listing != null || requestItem != null
     val isBuyer = conversation?.buyerId == viewerId
     val isSeller = conversation?.sellerId == viewerId
+    val isParticipant = isBuyer || isSeller
     val timeline =
         (messages.map { ThreadEntry.Text(it) } + buyRequests.map { ThreadEntry.Offer(it) })
             .sortedBy { it.createdAt }
@@ -239,7 +240,9 @@ fun ChatThreadScreen(
                             BuyRequestCard(
                                 buyRequest = entry.buyRequest,
                                 fromBuyer = entry.buyRequest.buyerId == viewerId,
-                                canDecide = isSeller && entry.buyRequest.status == OfferStatus.PENDING,
+                                canDecide =
+                                    entry.buyRequest.status == OfferStatus.PENDING &&
+                                        entry.buyRequest.buyerId != viewerId,
                                 timeLabel = formatTimeAgo(entry.buyRequest.createdAt, now),
                                 onAccept = { onAcceptBuyRequest(entry.buyRequest.id) },
                                 onReject = { onRejectBuyRequest(entry.buyRequest.id) },
@@ -255,7 +258,7 @@ fun ChatThreadScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            if (composingOffer && isBuyer) {
+            if (composingOffer && isParticipant) {
                 BuyRequestComposer(
                     onSend = { cents, zone ->
                         onSendBuyRequest(cents, zone)
@@ -270,7 +273,7 @@ fun ChatThreadScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isBuyer) {
+                if (isParticipant) {
                     Surface(
                         onClick = { composingOffer = !composingOffer },
                         modifier = Modifier.size(48.dp),

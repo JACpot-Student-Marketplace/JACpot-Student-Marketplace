@@ -375,17 +375,16 @@ class ConversationRouteTest {
         }
 
     @Test
-    fun theSellerAThirdStudentAndAnAnonymousCallerCannotSendAndBadPricesAreRejected() =
+    fun eitherParticipantCanSendAndAThirdStudentOrAnonymousCallerCannot() =
         timedConversationTest {
             val ada = signIn("ada")
             val bob = signIn("bob")
             val cara = signIn("cara")
             val conversation = openedListingChat(ada, bob)
             val library = offerJson(100L, MeetupZone.LIBRARY_ENTRANCE)
-            assertEquals(
-                HttpStatusCode.Forbidden,
-                send(HttpCall.Post, offers(conversation.id), ada.token, library).status,
-            )
+            val fromSeller = send(HttpCall.Post, offers(conversation.id), ada.token, library)
+            assertEquals(HttpStatusCode.Created, fromSeller.status)
+            assertEquals(ada.user.id, Json.decodeFromString<BuyRequest>(fromSeller.bodyAsText()).buyerId)
             assertEquals(
                 HttpStatusCode.Forbidden,
                 send(HttpCall.Post, offers(conversation.id), cara.token, library).status,
@@ -426,7 +425,9 @@ class ConversationRouteTest {
             assertEquals(ada.user.id, conversation.buyerId)
             assertEquals(bob.user.id, conversation.sellerId)
             val library = offerJson(500L, MeetupZone.LIBRARY_ENTRANCE)
-            assertEquals(HttpStatusCode.Forbidden, send(HttpCall.Post, offers(conversation.id), bob.token, library).status)
+            val fromSeller = send(HttpCall.Post, offers(conversation.id), bob.token, library)
+            assertEquals(HttpStatusCode.Created, fromSeller.status)
+            assertEquals(bob.user.id, Json.decodeFromString<BuyRequest>(fromSeller.bodyAsText()).buyerId)
             val sent = send(HttpCall.Post, offers(conversation.id), ada.token, library)
             assertEquals(HttpStatusCode.Created, sent.status)
             assertEquals(ada.user.id, Json.decodeFromString<BuyRequest>(sent.bodyAsText()).buyerId)
@@ -463,8 +464,8 @@ class ConversationRouteTest {
             val conversation = openedListingChat(ada, bob)
             val offer = postOffer(conversation.id, bob.token, 1_500L, MeetupZone.STEWART_CAFETERIA)
             assertEquals(
-                HttpStatusCode.Forbidden,
-                send(HttpCall.Post, decide(conversation.id, offer.id, "accept"), bob.token).status,
+                "Only the other student can accept or reject a Buy Request.",
+                errorOf(send(HttpCall.Post, decide(conversation.id, offer.id, "accept"), bob.token)),
             )
             assertEquals(
                 HttpStatusCode.Forbidden,
@@ -491,11 +492,22 @@ class ConversationRouteTest {
                     send(HttpCall.Post, decide(conversation.id, another.id, "reject"), ada.token).bodyAsText(),
                 )
             assertEquals(OfferStatus.DECLINED, declined.status)
+            val fromSeller = postOffer(conversation.id, ada.token, 400L, MeetupZone.LIBRARY_ENTRANCE)
+            assertEquals(
+                "Only the other student can accept or reject a Buy Request.",
+                errorOf(send(HttpCall.Post, decide(conversation.id, fromSeller.id, "accept"), ada.token)),
+            )
+            val acceptedByBuyer =
+                Json.decodeFromString<BuyRequest>(
+                    send(HttpCall.Post, decide(conversation.id, fromSeller.id, "accept"), bob.token).bodyAsText(),
+                )
+            assertEquals(OfferStatus.ACCEPTED, acceptedByBuyer.status)
+            assertEquals(ada.user.id, acceptedByBuyer.buyerId)
             val listed =
                 Json.decodeFromString<List<Conversation>>(
                     send(HttpCall.Get, "/conversations", ada.token).bodyAsText(),
                 )
-            assertEquals(buyRequestPreview(declined), listed.single { it.id == conversation.id }.lastMessageBody)
+            assertEquals(buyRequestPreview(acceptedByBuyer), listed.single { it.id == conversation.id }.lastMessageBody)
         }
 
     @Test
