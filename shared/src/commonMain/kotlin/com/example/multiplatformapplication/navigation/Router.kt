@@ -167,6 +167,10 @@ fun Router() {
                                     listings.refresh()
                                     requests.refresh()
                                 }
+                                DisposableEffect(Unit) {
+                                    chat.watchInbox()
+                                    onDispose { chat.stopInboxWatch() }
+                                }
                                 ChatScreen(
                                     conversations = chat.conversations,
                                     messages = chat.messages,

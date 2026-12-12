@@ -123,7 +123,11 @@ fun isUnseen(
     return activityAt > seenThrough
 }
 
-/** The latest line in a thread, counting a loaded offer ahead of older text. */
+/**
+ * The latest line in a thread, counting a loaded offer ahead of older text.
+ * A server summary newer than that loaded line wins, so the inbox can show a message
+ * that arrived after the thread was opened.
+ */
 fun chatPreview(
     conversation: Conversation,
     messages: List<Message>,
@@ -133,11 +137,19 @@ fun chatPreview(
     val latestOffer = buyRequests.maxByOrNull { buyRequestActivityAt(it) }
     val messageAt = latestMessage?.createdAt
     val offerAt = latestOffer?.let { buyRequestActivityAt(it) }
-    return when {
-        latestMessage == null && latestOffer == null -> ChatPreview(conversation.lastMessageBody, conversation.lastMessageAt)
-        latestOffer != null && (messageAt == null || offerAt!! >= messageAt) -> ChatPreview(buyRequestPreview(latestOffer), offerAt!!)
-        else -> ChatPreview(latestMessage!!.body, messageAt!!)
+    val loaded =
+        when {
+            latestMessage == null && latestOffer == null -> null
+            latestOffer != null && (messageAt == null || offerAt!! >= messageAt) ->
+                ChatPreview(buyRequestPreview(latestOffer), offerAt!!)
+            else -> ChatPreview(latestMessage!!.body, messageAt!!)
+        }
+    val summaryBody = conversation.lastMessageBody?.takeIf { it.isNotBlank() }
+    if (loaded == null) return ChatPreview(conversation.lastMessageBody, conversation.lastMessageAt)
+    if (summaryBody != null && conversation.lastMessageAt > loaded.at) {
+        return ChatPreview(summaryBody, conversation.lastMessageAt)
     }
+    return loaded
 }
 
 /** Newest activity first. A message or offer loaded in this session counts even before the next refresh. */

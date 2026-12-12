@@ -55,6 +55,7 @@ class ChatViewModel(
         private set
 
     private var liveJob: Job? = null
+    private var inboxJob: Job? = null
     private var openConversationId: String? = null
     private var boundViewerId: String? = null
     private var loadedFor: String? = null
@@ -88,6 +89,29 @@ class ChatViewModel(
             conversations = api.conversations()
             users = api.users()
         }
+
+    /** Reloads the list while it is on screen. A failed poll keeps the rows and does not touch [error]. */
+    fun watchInbox() {
+        inboxJob?.cancel()
+        inboxJob =
+            workScope.launch {
+                while (isActive) {
+                    try {
+                        conversations = api.conversations()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // The list already on screen stays up.
+                    }
+                    delay(INBOX_POLL_MS)
+                }
+            }
+    }
+
+    fun stopInboxWatch() {
+        inboxJob?.cancel()
+        inboxJob = null
+    }
 
     /**
      * Creates the conversation for this listing or request, or reuses the one the
@@ -279,6 +303,8 @@ class ChatViewModel(
         }
     }
 }
+
+private const val INBOX_POLL_MS = 2_000L
 
 /** The POST response and the socket echo are the same stored row. */
 fun mergeMessage(
