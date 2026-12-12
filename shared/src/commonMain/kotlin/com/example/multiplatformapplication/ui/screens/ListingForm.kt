@@ -9,16 +9,15 @@ private val photoUrlFormat = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
 
 internal fun parsePhotoUrls(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-// NEW
 internal fun joinLines(urls: List<String>): String = urls.joinToString("\n")
 
-/** Uploaded photos first, then pasted links: everything the listing will post. */ // NEW
+/** Uploaded photos first, then pasted links: everything the listing will post. */
 internal fun listingPhotos(
     uploaded: String,
     links: String,
 ): List<String> = parsePhotoUrls(uploaded) + parsePhotoUrls(links)
 
-/** Puts the chosen cover first, because the first photo is what cards show. A missing cover keeps the order. */ // NEW
+/** Puts the chosen cover first, because the first photo is what cards show. A missing cover keeps the order. */
 internal fun orderPhotos(
     urls: List<String>,
     cover: String?,

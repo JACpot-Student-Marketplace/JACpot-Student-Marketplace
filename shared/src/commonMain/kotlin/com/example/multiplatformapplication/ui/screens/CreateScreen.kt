@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.NewListing
+import com.example.multiplatformapplication.model.PhotoFolder
 import com.example.multiplatformapplication.model.label
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.state.LocalListings
@@ -32,7 +33,6 @@ import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotDropdown
 import com.example.multiplatformapplication.ui.components.JACpotTextField
-import com.example.multiplatformapplication.model.PhotoFolder
 import com.example.multiplatformapplication.ui.components.rememberPhotoUploader
 
 // First entry of the optional dropdowns: picking it clears the choice.
@@ -71,7 +71,16 @@ fun CreateSellItemForm(
     val isTextbook = selectedCategory == ListingCategory.TEXTBOOKS.label
 
     // Re-checked on every change once Post was pressed, so errors vanish as soon as the input is fixed.
-    fun check() = validateListingForm(title, description, price, selectedCategory, selectedCondition, photos, uploadedCount = parsePhotoUrls(uploaded).size,)
+    fun check() =
+        validateListingForm(
+            title,
+            description,
+            price,
+            selectedCategory,
+            selectedCondition,
+            photos,
+            uploadedCount = parsePhotoUrls(uploaded).size,
+        )
     val errors = if (submitted) check() else ListingFormErrors()
 
     Column(
@@ -193,30 +202,14 @@ fun CreateSellItemForm(
             uploader = uploader,
             linksError = errors.photos,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        JACpotTextField(
-            value = photos,
-            onValueChange = { photos = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = "Photo links (optional)",
-            maxLines = 5,
-            errorText = errors.photos,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        Text(
-            "One link per line, up to 5. The first one is the cover.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
         listings.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 
         JACpotButton(
-            text = "Post listing",
+            text = if (uploader.uploading) "Uploading photos..." else "Post listing",
             onClick = {
                 submitted = true
                 if (!check().any) {
-
                     listings.create(
                         NewListing(
                             title = title.trim(),

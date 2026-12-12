@@ -49,7 +49,7 @@ class SupabaseGateway(
     secret: String,
 ) : StudentStore {
     private val rest = supabaseUrl.trimEnd('/') + "/rest/v1"
-    private val storage = supabaseUrl.trimEnd('/') + "/storage/v1" // NEW
+    private val storage = supabaseUrl.trimEnd('/') + "/storage/v1"
     private val http =
         HttpClient(CIO) {
             install(ContentNegotiation) {
