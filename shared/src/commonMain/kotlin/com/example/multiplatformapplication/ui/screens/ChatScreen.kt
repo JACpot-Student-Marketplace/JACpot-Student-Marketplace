@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fitInside
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -95,8 +100,6 @@ import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.BuyRequestCard
 import com.example.multiplatformapplication.ui.components.BuyRequestComposer
-import com.example.multiplatformapplication.ui.components.JACpotButton
-import com.example.multiplatformapplication.ui.components.JACpotTextField
 import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
 import io.kamel.image.KamelImage
@@ -236,6 +239,7 @@ fun ChatThreadScreen(
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var composingOffer by remember(conversation?.id) { mutableStateOf(false) }
+    var attachMenu by remember(conversation?.id) { mutableStateOf(false) }
     var showItem by remember { mutableStateOf(false) }
     val listing = conversation?.listingId?.let { id -> listings.firstOrNull { it.id == id } }
     val requestItem = conversation?.requestId?.let { id -> requests.firstOrNull { it.id == id } }
@@ -314,7 +318,6 @@ fun ChatThreadScreen(
                     }
                 }
             }
-            HorizontalDivider()
             if (error != null) {
                 Text(
                     error,
@@ -332,40 +335,94 @@ fun ChatThreadScreen(
                     modifier = Modifier.fillMaxWidth().height(offerPanelHeight),
                 )
             }
+            if (attachMenu && isParticipant) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    AttachChoice(CameraIcon, "Camera", onClick = { attachMenu = false })
+                    AttachChoice(PhotosIcon, "Photos", onClick = { attachMenu = false })
+                    AttachChoice(Icons.Filled.ShoppingCart, "Buy Request", onClick = {
+                        attachMenu = false
+                        composingOffer = true
+                    })
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isParticipant) {
-                    Surface(
-                        onClick = { composingOffer = !composingOffer },
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isParticipant) {
+                        IconButton(
+                            onClick = {
+                                if (attachMenu) {
+                                    attachMenu = false
+                                } else {
+                                    composingOffer = false
+                                    attachMenu = true
+                                }
+                            },
+                        ) {
                             Icon(
-                                if (composingOffer) Icons.Filled.Close else Icons.Filled.Add,
-                                contentDescription = if (composingOffer) "Close Buy Request" else "Buy Request",
+                                if (attachMenu) Icons.Filled.Close else Icons.Filled.Add,
+                                contentDescription = if (attachMenu) "Close" else "Add",
                             )
                         }
                     }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier =
+                            Modifier.weight(1f).padding(
+                                start = if (isParticipant) 0.dp else 16.dp,
+                                end = 16.dp,
+                            ),
+                        textStyle =
+                            MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions =
+                            KeyboardActions(
+                                onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
+                            ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        "Message",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                    )
                 }
-                JACpotTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = "Message",
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } }),
-                )
-                JACpotButton(
-                    "Send",
+                Surface(
                     onClick = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
-                )
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(SendArrow, contentDescription = "Send")
+                    }
+                }
             }
         }
     }
@@ -617,6 +674,98 @@ private fun damp(
     val resistance = 1f + abs(current) / max
     return (current + delta / resistance).coerceIn(-max, max)
 }
+
+@Composable
+private fun AttachChoice(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label)
+        }
+        Text(
+            label,
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+private val SendArrow: ImageVector =
+    ImageVector
+        .Builder(
+            name = "SendArrow",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 3f)
+                lineTo(5f, 11f)
+                lineTo(8.5f, 11f)
+                lineTo(8.5f, 21f)
+                lineTo(15.5f, 21f)
+                lineTo(15.5f, 11f)
+                lineTo(19f, 11f)
+                close()
+            }
+        }.build()
+
+private val CameraIcon: ImageVector =
+    ImageVector
+        .Builder(
+            name = "Camera",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(9f, 6f)
+                lineTo(7.5f, 8.5f)
+                lineTo(3f, 8.5f)
+                lineTo(3f, 19f)
+                lineTo(21f, 19f)
+                lineTo(21f, 8.5f)
+                lineTo(16.5f, 8.5f)
+                lineTo(15f, 6f)
+                close()
+            }
+        }.build()
+
+private val PhotosIcon: ImageVector =
+    ImageVector
+        .Builder(
+            name = "Photos",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(8f, 3f)
+                lineTo(21f, 3f)
+                lineTo(21f, 15f)
+                lineTo(16f, 15f)
+                lineTo(16f, 21f)
+                lineTo(3f, 21f)
+                lineTo(3f, 8f)
+                lineTo(8f, 8f)
+                close()
+            }
+        }.build()
 
 @Composable
 private fun MessageBubble(
