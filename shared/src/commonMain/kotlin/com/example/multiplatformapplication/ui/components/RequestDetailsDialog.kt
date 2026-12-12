@@ -19,24 +19,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.multiplatformapplication.data.mockUsers
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
+import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.formatPrice
 import com.example.multiplatformapplication.model.formatTimeAgo
 import com.example.multiplatformapplication.model.label
+import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.ui.screens.formatDate
 
-// shortcut: poster comes from mock users, swap for a real user lookup (GET /users) once the feed needs real names.
 private fun posterName(
-    ownerId: String,
+    owner: User?,
     isOwner: Boolean,
-): String =
-    if (isOwner) {
-        "you"
-    } else {
-        mockUsers.firstOrNull { it.id == ownerId }?.let { "${it.firstName} ${it.lastName}" } ?: "a JAC student"
-    }
+): String = if (isOwner) "you" else owner?.let { "${it.firstName} ${it.lastName}" } ?: "a JAC student"
 
 /** Full information of one request, shown over the feed like the listing details dialog. */
 @Composable
@@ -73,7 +68,10 @@ fun RequestDetailsDialog(
                 )
                 Text(request.title)
                 Text(
-                    "Requested by ${posterName(request.ownerId, isOwner)} · posted ${formatTimeAgo(request.createdAt, now).lowercase()}",
+                    "Requested by ${posterName(
+                        LocalListings.current.users.firstOrNull { it.id == request.ownerId },
+                        isOwner,
+                    )} · posted ${formatTimeAgo(request.createdAt, now).lowercase()}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

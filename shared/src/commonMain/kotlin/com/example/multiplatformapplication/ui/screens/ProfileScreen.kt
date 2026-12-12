@@ -1,14 +1,28 @@
 package com.example.multiplatformapplication.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.ChangePasswordRequest
@@ -30,6 +45,7 @@ import com.example.multiplatformapplication.ui.components.ChangePasswordDialog
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotTextField
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal data class NameErrors(
@@ -54,66 +70,29 @@ fun ProfileScreen(
     onSavePhoto: suspend (url: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var changingPhoto by remember { mutableStateOf(false) }
     val auth = LocalAuth.current
-    var editingName by remember { mutableStateOf(false) }
-    var changingPassword by remember { mutableStateOf(false) }
-
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Avatar(user)
-        Text("${user.firstName} ${user.lastName}", style = MaterialTheme.typography.headlineMedium)
-        Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        JACpotButton("Change photo", onClick = { changingPhoto = true }, style = ButtonStyle.Outlined)
-        JACpotButton("Edit name", onClick = { editingName = true }, style = ButtonStyle.Outlined)
-        JACpotButton("Change password", onClick = { changingPassword = true }, style = ButtonStyle.Outlined)
-        MyPosts(user.id, Modifier.padding(top = 12.dp))
-    }
-
-    if (editingName) {
-        EditNameDialog(
-            user = user,
-            onDismiss = { editingName = false },
-            onSave = onSaveName,
-        )
-    }
-    if (changingPhoto) {
-        EditPhotoDialog(user = user, onDismiss = { changingPhoto = false }, onSave = onSavePhoto)
-    }
-    if (changingPassword) {
-        ChangePasswordDialog(
-            onDismiss = { changingPassword = false },
-            onSubmit = { current, new -> auth.api.changePassword(ChangePasswordRequest(current, new)) },
-        )
-    }
-}
-
-@Composable
-private fun EditNameDialog(
-    user: User,
-    onDismiss: () -> Unit,
-    onSave: suspend (firstName: String, lastName: String) -> Unit,
-) {
     val scope = rememberCoroutineScope()
+    var changingPhoto by remember { mutableStateOf(false) }
+    var changingPassword by remember { mutableStateOf(false) }
+    var firstName by remember(user.firstName) { mutableStateOf(user.firstName) }
+    var lastName by remember(user.lastName) { mutableStateOf(user.lastName) }
+    var submitted by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
-    var firstName by remember { mutableStateOf(user.firstName) }
-    var lastName by remember { mutableStateOf(user.lastName) }
-    var submitted by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
     val errors = if (submitted) validateName(firstName, lastName) else NameErrors()
 
-    fun submit() {
+    fun save() {
         submitted = true
         if (validateName(firstName, lastName).any || busy) return
         busy = true
         serverError = null
         scope.launch {
             try {
-                onSave(firstName.trim(), lastName.trim())
-                onDismiss()
+                onSaveName(firstName.trim(), lastName.trim())
+                saved = true
+                delay(2000)
+                saved = false
             } catch (error: ApiException) {
                 serverError = error.message
             } catch (error: CancellationException) {
@@ -126,36 +105,99 @@ private fun EditNameDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Edit name") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                JACpotTextField(
-                    value = firstName,
-                    onValueChange = { firstName = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = "First name",
-                    errorText = errors.firstName,
-                    singleLine = true,
-                )
-                JACpotTextField(
-                    value = lastName,
-                    onValueChange = { lastName = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = "Last name",
-                    errorText = errors.lastName,
-                    singleLine = true,
-                )
-                serverError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Your profile", style = MaterialTheme.typography.headlineMedium)
+        HorizontalDivider()
+        BoxWithConstraints {
+            val wide = maxWidth >= 560.dp
+            val photo: @Composable () -> Unit = {
+                Box(Modifier.size(PHOTO_SIZE)) {
+                    Avatar(user, size = PHOTO_SIZE)
+                    OutlinedButton(
+                        onClick = { changingPhoto = true },
+                        modifier = Modifier.align(Alignment.BottomStart),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) { Text("Edit") }
+                }
             }
-        },
-        confirmButton = {
-            JACpotButton("Save", onClick = ::submit)
-        },
-        dismissButton = { JACpotButton("Cancel", onClick = onDismiss, style = ButtonStyle.Text) },
-    )
+            val form: @Composable (Modifier) -> Unit = { formModifier ->
+                Column(formModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    JACpotTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "First name",
+                        errorText = errors.firstName,
+                        singleLine = true,
+                    )
+                    JACpotTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "Last name",
+                        errorText = errors.lastName,
+                        singleLine = true,
+                    )
+                    Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    serverError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                        OutlinedButton(
+                            onClick = { changingPassword = true },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        ) { Text("Change password") }
+                        Button(
+                            onClick = ::save,
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = UpdateGreen, contentColor = Color.White),
+                        ) {
+                            AnimatedContent(saved) { done ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (done) Icon(Icons.Default.Check, contentDescription = null)
+                                    Text(if (done) "Update successful" else "Update profile")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (wide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    form(Modifier.weight(1f))
+                    photo()
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    photo()
+                    form(Modifier.fillMaxWidth())
+                }
+            }
+        }
+        MyPosts(user.id, Modifier.padding(top = 12.dp))
+    }
+
+    if (changingPhoto) {
+        EditPhotoDialog(user = user, onDismiss = { changingPhoto = false }, onSave = onSavePhoto)
+    }
+    if (changingPassword) {
+        ChangePasswordDialog(
+            onDismiss = { changingPassword = false },
+            onSubmit = { current, new -> auth.api.changePassword(ChangePasswordRequest(current, new)) },
+        )
+    }
 }
+
+private val PHOTO_SIZE = 200.dp
+private val UpdateGreen = Color(0xFF2DA44E)
 
 @Composable
 private fun EditPhotoDialog(

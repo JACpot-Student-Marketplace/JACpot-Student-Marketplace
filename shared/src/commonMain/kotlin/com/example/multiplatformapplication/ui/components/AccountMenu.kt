@@ -3,6 +3,7 @@ package com.example.multiplatformapplication.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +31,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
-import com.example.multiplatformapplication.model.ChangePasswordRequest
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.navigation.LocalAuth
 import com.example.multiplatformapplication.navigation.LocalNavigator
@@ -43,18 +43,25 @@ import kotlinx.coroutines.launch
 /** Top-right account bar for screens without their own header. Home puts [AccountBadge] in its banner instead. */
 @Composable
 fun AccountMenu() {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(Modifier.weight(1f))
-        AccountBadge()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The wide layout already shows the wordmark in the navigation rail.
+            if (this@BoxWithConstraints.maxWidth <
+                600.dp
+            ) {
+                Text("JACpot", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.weight(1f))
+            AccountBadge()
+        }
     }
 }
 
 /**
- * The signed-in student's badge (initials and first name). Opens the account pop-up: name, email,
- * log out, and change password.
+ * The signed-in student's badge (initials and first name). Opens a menu with log out.
  */
 @Composable
 fun AccountBadge(modifier: Modifier = Modifier) {
@@ -64,24 +71,12 @@ fun AccountBadge(modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
     var logoutError by remember { mutableStateOf<String?>(null) }
     var loggingOut by remember { mutableStateOf(false) }
-    var showPasswordDialog by remember { mutableStateOf(false) }
     val user = auth.session?.user
 
     if (user != null) {
         Box(modifier) {
             ProfileBadge(user, onClick = { expanded = true })
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                Text(
-                    "${user.firstName} ${user.lastName}",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    user.email,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 logoutError?.let {
                     Text(
                         it,
@@ -115,27 +110,7 @@ fun AccountBadge(modifier: Modifier = Modifier) {
                         }
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text("Change password") },
-                    onClick = {
-                        expanded = false
-                        showPasswordDialog = true
-                    },
-                )
             }
-        }
-        if (showPasswordDialog) {
-            ChangePasswordDialog(
-                onDismiss = { showPasswordDialog = false },
-                onSubmit = { currentPassword, newPassword ->
-                    auth.api.changePassword(
-                        ChangePasswordRequest(
-                            currentPassword = currentPassword,
-                            newPassword = newPassword,
-                        ),
-                    )
-                },
-            )
         }
     }
 }
@@ -157,17 +132,7 @@ private fun ProfileBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(36.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    // Same helper the profile avatar falls back to.
-                    Text(initials(user), style = MaterialTheme.typography.labelMedium)
-                }
-            }
+            Avatar(user, size = 36.dp)
             Text(user.firstName, style = MaterialTheme.typography.titleMedium)
         }
     }
