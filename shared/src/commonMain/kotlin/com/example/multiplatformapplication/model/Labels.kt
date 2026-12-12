@@ -42,6 +42,37 @@ fun formatPostedAgo(
     }
 }
 
+val MeetupZone.label: String
+    get() =
+        when (this) {
+            MeetupZone.LIBRARY_ENTRANCE -> "Library Entrance"
+            MeetupZone.STEWART_CAFETERIA -> "Cafeteria"
+            MeetupZone.AME_ENTRANCE -> "AME Entrance"
+            MeetupZone.CASGRAIN_LOUNGE -> "Casgrain Student Lounge"
+        }
+
+val OfferStatus.label: String
+    get() =
+        when (this) {
+            OfferStatus.PENDING -> "Pending"
+            OfferStatus.ACCEPTED -> "Accepted"
+            OfferStatus.DECLINED -> "Declined"
+        }
+
+/** Inbox line for an offer. Pending names the spot; a decision names the outcome. */
+fun buyRequestPreview(buyRequest: BuyRequest): String {
+    val price = formatPrice(buyRequest.priceCents)
+    return when (buyRequest.status) {
+        OfferStatus.PENDING -> "Buy request · $price · ${buyRequest.meetupZone.label}"
+        OfferStatus.ACCEPTED -> "Offer accepted · $price"
+        OfferStatus.DECLINED -> "Offer declined · $price"
+    }
+}
+
+/** When this offer last changed, so a decision sorts ahead of the original send. */
+fun buyRequestActivityAt(buyRequest: BuyRequest): Long =
+    buyRequest.decidedAt?.let { maxOf(it, buyRequest.createdAt) } ?: buyRequest.createdAt
+
 val RequestStatus.label: String
     get() =
         when (this) {

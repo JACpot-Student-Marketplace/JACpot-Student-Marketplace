@@ -1,10 +1,13 @@
 package com.example.multiplatformapplication.data
 
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.model.buyRequestActivityAt
+import com.example.multiplatformapplication.model.buyRequestPreview
 
 private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
@@ -89,14 +92,38 @@ fun chatHeader(
     )
 }
 
-/** Newest activity first. A message loaded in this session counts even before the next refresh. */
+data class ChatPreview(
+    val text: String?,
+    val at: Long,
+)
+
+/** The latest line in a thread, counting a loaded offer ahead of older text. */
+fun chatPreview(
+    conversation: Conversation,
+    messages: List<Message>,
+    buyRequests: List<BuyRequest>,
+): ChatPreview {
+    val latestMessage = messages.maxByOrNull { it.createdAt }
+    val latestOffer = buyRequests.maxByOrNull { buyRequestActivityAt(it) }
+    val messageAt = latestMessage?.createdAt
+    val offerAt = latestOffer?.let { buyRequestActivityAt(it) }
+    return when {
+        latestMessage == null && latestOffer == null -> ChatPreview(conversation.lastMessageBody, conversation.lastMessageAt)
+        latestOffer != null && (messageAt == null || offerAt!! >= messageAt) -> ChatPreview(buyRequestPreview(latestOffer), offerAt!!)
+        else -> ChatPreview(latestMessage!!.body, messageAt!!)
+    }
+}
+
+/** Newest activity first. A message or offer loaded in this session counts even before the next refresh. */
 fun conversationsByRecentMessage(
     conversations: List<Conversation>,
     messages: Map<String, List<Message>>,
+    buyRequests: Map<String, List<BuyRequest>> = emptyMap(),
 ): List<Conversation> =
     conversations.sortedByDescending { conversation ->
-        val latestLoaded = messages[conversation.id]?.maxOfOrNull { it.createdAt }
-        maxOf(conversation.lastMessageAt, latestLoaded ?: conversation.lastMessageAt)
+        val latestMessage = messages[conversation.id]?.maxOfOrNull { it.createdAt }
+        val latestOffer = buyRequests[conversation.id]?.maxOfOrNull { buyRequestActivityAt(it) }
+        maxOf(conversation.lastMessageAt, latestMessage ?: 0L, latestOffer ?: 0L)
     }
 
 private fun message(

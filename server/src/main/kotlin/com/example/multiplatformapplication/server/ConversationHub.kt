@@ -1,5 +1,6 @@
 package com.example.multiplatformapplication.server
 
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Message
 import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
@@ -35,12 +36,22 @@ class ConversationHub {
     }
 
     suspend fun publish(message: Message) {
+        send(message.conversationId, Json.encodeToString(Message.serializer(), message))
+    }
+
+    suspend fun publish(buyRequest: BuyRequest) {
+        send(buyRequest.conversationId, Json.encodeToString(BuyRequest.serializer(), buyRequest))
+    }
+
+    private suspend fun send(
+        conversationId: String,
+        text: String,
+    ) {
         val targets =
             mutex.withLock {
-                sessions[message.conversationId]?.toList().orEmpty()
+                sessions[conversationId]?.toList().orEmpty()
             }
         if (targets.isEmpty()) return
-        val text = Json.encodeToString(Message.serializer(), message)
         val failed = mutableListOf<WebSocketSession>()
         for (session in targets) {
             try {
@@ -53,9 +64,9 @@ class ConversationHub {
         }
         if (failed.isEmpty()) return
         mutex.withLock {
-            val room = sessions[message.conversationId] ?: return
+            val room = sessions[conversationId] ?: return
             room.removeAll(failed.toSet())
-            if (room.isEmpty()) sessions.remove(message.conversationId)
+            if (room.isEmpty()) sessions.remove(conversationId)
         }
     }
 }

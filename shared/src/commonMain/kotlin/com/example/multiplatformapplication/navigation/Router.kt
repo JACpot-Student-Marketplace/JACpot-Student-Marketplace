@@ -167,6 +167,7 @@ fun Router() {
                                     requests = requests.requests,
                                     users = chat.users,
                                     viewerId = viewerId,
+                                    buyRequests = chat.buyRequests,
                                     error = chat.error,
                                     onOpen = { id -> navigator.navigate(ChatThreadScreenKey(id)) },
                                 )
@@ -188,8 +189,12 @@ fun Router() {
                                 requests = requests.requests,
                                 users = chat.users,
                                 viewerId = viewerId,
+                                buyRequests = chat.buyRequests[key.conversationId].orEmpty(),
                                 error = chat.error,
                                 onSend = { body -> chat.send(key.conversationId, body) },
+                                onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },
+                                onAcceptBuyRequest = { offerId -> chat.acceptBuyRequest(key.conversationId, offerId) },
+                                onRejectBuyRequest = { offerId -> chat.rejectBuyRequest(key.conversationId, offerId) },
                                 onBack = { navigator.pop() },
                             )
                         }

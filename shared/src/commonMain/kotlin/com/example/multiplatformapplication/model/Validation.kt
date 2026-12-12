@@ -87,4 +87,9 @@ fun validateConversation(conversation: Conversation): List<String> {
 
 fun validateMessage(message: Message): String? = if (message.body.isBlank()) "Message text is required." else null
 
-fun validateBuyRequest(buyRequest: BuyRequest): String? = if (buyRequest.priceCents < 0) "Offer price must be zero or greater." else null
+fun validateBuyRequest(buyRequest: BuyRequest): String? =
+    when {
+        buyRequest.priceCents < 0 -> "Offer price must be zero or greater."
+        buyRequest.priceCents > MAX_OFFER_CENTS -> "Price must be $10,000 or less."
+        else -> null
+    }

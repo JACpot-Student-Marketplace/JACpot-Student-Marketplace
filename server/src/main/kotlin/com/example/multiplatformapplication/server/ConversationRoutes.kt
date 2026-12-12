@@ -1,11 +1,15 @@
 package com.example.multiplatformapplication.server
 
 import com.example.multiplatformapplication.model.ApiError
+import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.ListingStatus
+import com.example.multiplatformapplication.model.NewBuyRequest
 import com.example.multiplatformapplication.model.NewConversation
 import com.example.multiplatformapplication.model.NewMessage
+import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.RequestStatus
+import com.example.multiplatformapplication.model.validateBuyRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.principal
 import io.ktor.server.request.receive
@@ -101,6 +105,83 @@ fun Route.conversationRoutes(
             call.respond(HttpStatusCode.Created, saved)
         }
     }
+
+    get("/conversations/{id}/buy-requests") {
+        val conversation = participantConversation(store) ?: return@get
+        call.respond(store.buyRequests(conversation.id))
+    }
+
+    post("/conversations/{id}/buy-requests") {
+        val conversation = participantConversation(store) ?: return@post
+        val student = call.principal<StudentPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+        if (student.userId != conversation.buyerId) {
+            return@post call.respond(HttpStatusCode.Forbidden, ApiError("Only the buyer can send a Buy Request."))
+        }
+        val body = call.receive<NewBuyRequest>()
+        val draft =
+            BuyRequest(
+                id = "draft",
+                conversationId = conversation.id,
+                buyerId = student.userId,
+                priceCents = body.priceCents,
+                meetupZone = body.meetupZone,
+                createdAt = 0L,
+            )
+        val invalid = validateBuyRequest(draft)
+        if (invalid != null) return@post call.respond(HttpStatusCode.BadRequest, ApiError(invalid))
+        val saved =
+            store.addBuyRequest(
+                conversationId = conversation.id,
+                buyerId = student.userId,
+                priceCents = body.priceCents,
+                meetupZone = body.meetupZone,
+                createdAt = clock(),
+            )
+        if (saved == null) {
+            call.respond(HttpStatusCode.NotFound, ApiError("Conversation not found."))
+        } else {
+            hub.publish(saved)
+            call.respond(HttpStatusCode.Created, saved)
+        }
+    }
+
+    post("/conversations/{id}/buy-requests/{offerId}/accept") {
+        decideBuyRequest(store, clock, hub, OfferStatus.ACCEPTED)
+    }
+
+    post("/conversations/{id}/buy-requests/{offerId}/reject") {
+        decideBuyRequest(store, clock, hub, OfferStatus.DECLINED)
+    }
+}
+
+private suspend fun RoutingContext.decideBuyRequest(
+    store: StudentStore,
+    clock: () -> Long,
+    hub: ConversationHub,
+    status: OfferStatus,
+) {
+    val conversation = participantConversation(store) ?: return
+    val student = call.principal<StudentPrincipal>() ?: return call.respond(HttpStatusCode.Unauthorized)
+    if (student.userId != conversation.sellerId) {
+        return call.respond(HttpStatusCode.Forbidden, ApiError("Only the seller can accept or reject a Buy Request."))
+    }
+    val offerId = call.parameters["offerId"]
+    if (offerId.isNullOrBlank()) {
+        return call.respond(HttpStatusCode.NotFound, ApiError("Buy Request not found."))
+    }
+    val existing = store.buyRequest(conversation.id, offerId)
+    if (existing == null) {
+        return call.respond(HttpStatusCode.NotFound, ApiError("Buy Request not found."))
+    }
+    if (existing.status != OfferStatus.PENDING) {
+        return call.respond(HttpStatusCode.Conflict, ApiError("This offer has already been decided."))
+    }
+    val saved = store.decideBuyRequest(conversation.id, offerId, status, clock())
+    if (saved == null) {
+        return call.respond(HttpStatusCode.Conflict, ApiError("This offer has already been decided."))
+    }
+    hub.publish(saved)
+    call.respond(saved)
 }
 
 fun Route.conversationLiveRoute(
