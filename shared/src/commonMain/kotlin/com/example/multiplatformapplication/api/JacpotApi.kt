@@ -47,6 +47,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.json.Json
+import com.example.multiplatformapplication.model.PhotoFolder
+import com.example.multiplatformapplication.model.UploadedPhoto
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.http.Headers
 
 class ApiException(
     message: String,
@@ -90,6 +95,23 @@ class JacpotApi(
 
     override suspend fun deleteListing(id: String) {
         http.delete("/listings/$id").requireSuccess()
+    }
+
+    suspend fun uploadPhoto(
+        bytes: ByteArray,
+        fileName: String,
+        folder: PhotoFolder,
+    ): String {
+        val safeName = fileName.filter { it.isLetterOrDigit() || it in "._-" }.ifEmpty { "photo" }
+        return http
+            .submitFormWithBinaryData(
+                url = "/uploads/${folder.path}",
+                formData =
+                    formData {
+                        append("photo", bytes, Headers.build { append(HttpHeaders.ContentDisposition, "filename=\"$safeName\"") })
+                    },
+            ).bodyOrThrow<UploadedPhoto>()
+            .url
     }
 
     suspend fun requests(): List<Request> = http.get("/requests").bodyOrThrow()

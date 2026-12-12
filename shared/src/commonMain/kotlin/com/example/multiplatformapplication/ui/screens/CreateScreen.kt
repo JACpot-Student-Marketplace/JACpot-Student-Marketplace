@@ -32,6 +32,8 @@ import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotDropdown
 import com.example.multiplatformapplication.ui.components.JACpotTextField
+import com.example.multiplatformapplication.model.PhotoFolder
+import com.example.multiplatformapplication.ui.components.rememberPhotoUploader
 
 // First entry of the optional dropdowns: picking it clears the choice.
 private const val NONE = "—"
@@ -60,13 +62,16 @@ fun CreateSellItemForm(
     var releaseYear by rememberSaveable { mutableStateOf<Int?>(null) }
     var accessCodeUsed by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var photos by rememberSaveable { mutableStateOf("") }
+    var uploaded by rememberSaveable { mutableStateOf("") }
+    var cover by rememberSaveable { mutableStateOf<String?>(null) }
+    val uploader = rememberPhotoUploader(PhotoFolder.LISTINGS) { url -> uploaded = joinLines(parsePhotoUrls(uploaded) + url) }
     var submitted by rememberSaveable { mutableStateOf(false) }
 
     val categories = ListingCategory.entries.map { it.label }
     val isTextbook = selectedCategory == ListingCategory.TEXTBOOKS.label
 
     // Re-checked on every change once Post was pressed, so errors vanish as soon as the input is fixed.
-    fun check() = validateListingForm(title, description, price, selectedCategory, selectedCondition, photos)
+    fun check() = validateListingForm(title, description, price, selectedCategory, selectedCondition, photos, uploadedCount = parsePhotoUrls(uploaded).size,)
     val errors = if (submitted) check() else ListingFormErrors()
 
     Column(
@@ -178,7 +183,16 @@ fun CreateSellItemForm(
             }
         }
 
-        // shortcut: photo links stand in for uploads until Supabase storage is connected.
+        ListingPhotosSection(
+            uploaded = uploaded,
+            onUploadedChange = { uploaded = it },
+            links = photos,
+            onLinksChange = { photos = it },
+            cover = cover,
+            onCoverChange = { cover = it },
+            uploader = uploader,
+            linksError = errors.photos,
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         JACpotTextField(
             value = photos,
@@ -202,7 +216,7 @@ fun CreateSellItemForm(
             onClick = {
                 submitted = true
                 if (!check().any) {
-                    // CHANGED: the server sets the id, owner and timestamps; we leave only after it saves.
+
                     listings.create(
                         NewListing(
                             title = title.trim(),
@@ -214,13 +228,14 @@ fun CreateSellItemForm(
                             author = author.trim().ifBlank { null }.takeIf { isTextbook },
                             releaseDate = releaseYear?.let { "$it-01-01" }.takeIf { isTextbook },
                             accessCodeUsed = accessCodeUsed.takeIf { isTextbook },
-                            photoUrls = parsePhotoUrls(photos),
+                            photoUrls = orderPhotos(listingPhotos(uploaded, photos), cover),
                         ),
                         onDone = onCreated,
                     )
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            enabled = !uploader.uploading,
         )
     }
 }

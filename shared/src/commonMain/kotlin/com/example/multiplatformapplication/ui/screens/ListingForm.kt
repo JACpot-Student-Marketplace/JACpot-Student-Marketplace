@@ -4,10 +4,25 @@ import com.example.multiplatformapplication.model.ItemCondition
 import com.example.multiplatformapplication.model.ListingCategory
 import com.example.multiplatformapplication.model.label
 
-private const val MAX_PHOTOS = 5
+internal const val MAX_PHOTOS = 5
 private val photoUrlFormat = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
 
 internal fun parsePhotoUrls(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+// NEW
+internal fun joinLines(urls: List<String>): String = urls.joinToString("\n")
+
+/** Uploaded photos first, then pasted links: everything the listing will post. */ // NEW
+internal fun listingPhotos(
+    uploaded: String,
+    links: String,
+): List<String> = parsePhotoUrls(uploaded) + parsePhotoUrls(links)
+
+/** Puts the chosen cover first, because the first photo is what cards show. A missing cover keeps the order. */ // NEW
+internal fun orderPhotos(
+    urls: List<String>,
+    cover: String?,
+): List<String> = if (cover != null && cover in urls) listOf(cover) + (urls - cover) else urls
 
 internal data class ListingFormErrors(
     val title: String? = null,
@@ -27,6 +42,7 @@ internal fun validateListingForm(
     categoryLabel: String,
     conditionLabel: String,
     photosText: String,
+    uploadedCount: Int = 0,
 ): ListingFormErrors {
     val priceCents = parseBudgetCents(priceText)
     val photos = parsePhotoUrls(photosText)
@@ -50,7 +66,7 @@ internal fun validateListingForm(
         condition = "Pick a condition.".takeIf { ItemCondition.entries.none { it.label == conditionLabel } },
         photos =
             when {
-                photos.size > MAX_PHOTOS -> "Add at most $MAX_PHOTOS photos."
+                photos.size + uploadedCount > MAX_PHOTOS -> "Add at most $MAX_PHOTOS photos."
                 photos.any { !photoUrlFormat.matches(it) } -> "Each photo must be an http:// or https:// link."
                 else -> null
             },
