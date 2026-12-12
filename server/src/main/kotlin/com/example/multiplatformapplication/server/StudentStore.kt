@@ -156,4 +156,9 @@ interface StudentStore {
     )
 
     suspend fun deleteSession(tokenHash: String)
+
+    suspend fun savePhoto(
+        path: String,
+        jpeg: ByteArray,
+    ): String
 }
