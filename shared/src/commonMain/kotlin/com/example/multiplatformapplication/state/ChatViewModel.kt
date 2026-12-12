@@ -144,9 +144,18 @@ class ChatViewModel(
 
     private suspend fun showHistory(conversationId: String) {
         val history = api.messages(conversationId).sortedBy { it.createdAt }
-        val offers = api.buyRequests(conversationId).sortedBy { it.createdAt }
         messages = messages + (conversationId to history)
-        buyRequests = buyRequests + (conversationId to offers)
+        try {
+            val offers = api.buyRequests(conversationId).sortedBy { it.createdAt }
+            buyRequests = buyRequests + (conversationId to offers)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // The deployed server may not have offers yet. Messages stay on screen.
+            if (conversationId !in buyRequests) {
+                buyRequests = buyRequests + (conversationId to emptyList())
+            }
+        }
     }
 
     /** Ignores a dispose from the thread we have already left. */
