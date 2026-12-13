@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.ChangePasswordRequest
+import com.example.multiplatformapplication.model.MAX_PHOTO_BYTES
+import com.example.multiplatformapplication.model.PhotoFolder
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.validatePhotoUrl
 import com.example.multiplatformapplication.navigation.LocalAuth
@@ -44,12 +46,10 @@ import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.ChangePasswordDialog
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotTextField
+import com.example.multiplatformapplication.ui.components.rememberPhotoPicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.example.multiplatformapplication.model.MAX_PHOTO_BYTES
-import com.example.multiplatformapplication.model.PhotoFolder
-import com.example.multiplatformapplication.ui.components.rememberPhotoPicker
 
 internal data class NameErrors(
     val firstName: String? = null,
