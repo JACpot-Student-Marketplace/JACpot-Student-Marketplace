@@ -28,6 +28,7 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CancellationException
 
 fun Route.conversationRoutes(
     store: StudentStore,
@@ -125,7 +126,15 @@ fun Route.conversationRoutes(
         if (incoming.body.isBlank() && image == null) {
             return@post call.respond(HttpStatusCode.BadRequest, ApiError("Message text is required."))
         }
-        val saved = store.addMessage(conversation.id, student.userId, incoming.body, clock(), image)
+        val saved =
+            try {
+                store.addMessage(conversation.id, student.userId, incoming.body, clock(), image)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                val message = if (image != null) "Could not save the photo." else "Could not send the message."
+                return@post call.respond(HttpStatusCode.InternalServerError, ApiError(message))
+            }
         if (saved == null) {
             call.respond(HttpStatusCode.NotFound, ApiError("Conversation not found."))
         } else {
