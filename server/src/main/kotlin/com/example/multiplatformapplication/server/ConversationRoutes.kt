@@ -12,6 +12,7 @@ import com.example.multiplatformapplication.model.NewMessage
 import com.example.multiplatformapplication.model.OfferStatus
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.decodeChatFrame
+import com.example.multiplatformapplication.model.isOwnChatUpload
 import com.example.multiplatformapplication.model.readBroadcastFrame
 import com.example.multiplatformapplication.model.validateBuyRequest
 import io.ktor.http.HttpStatusCode
@@ -115,10 +116,16 @@ fun Route.conversationRoutes(
 
     post("/conversations/{id}/messages") {
         val conversation = participantConversation(store) ?: return@post
-        val body = call.receive<NewMessage>().body
-        if (body.isBlank()) return@post call.respond(HttpStatusCode.BadRequest, ApiError("Message text is required."))
+        val incoming = call.receive<NewMessage>()
         val student = call.principal<StudentPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
-        val saved = store.addMessage(conversation.id, student.userId, body, clock())
+        val image = incoming.imageUrl?.takeIf { it.isNotBlank() }
+        if (image != null && !isOwnChatUpload(store.photoBaseUrl(), student.userId, image)) {
+            return@post call.respond(HttpStatusCode.BadRequest, ApiError("Send a photo from your camera or gallery."))
+        }
+        if (incoming.body.isBlank() && image == null) {
+            return@post call.respond(HttpStatusCode.BadRequest, ApiError("Message text is required."))
+        }
+        val saved = store.addMessage(conversation.id, student.userId, incoming.body, clock(), image)
         if (saved == null) {
             call.respond(HttpStatusCode.NotFound, ApiError("Conversation not found."))
         } else {

@@ -95,6 +95,7 @@ import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.OfferStatus
+import com.example.multiplatformapplication.model.PhotoFolder
 import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.formatTimeAgo
@@ -110,6 +111,9 @@ import com.example.multiplatformapplication.ui.components.BuyRequestComposer
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
+import com.example.multiplatformapplication.ui.components.rememberCameraCapture
+import com.example.multiplatformapplication.ui.components.rememberPhotoPicker
+import com.example.multiplatformapplication.ui.components.rememberPhotoUploader
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
 import kotlinx.coroutines.launch
@@ -234,7 +238,7 @@ fun ChatThreadScreen(
     viewerId: String,
     buyRequests: List<BuyRequest> = emptyList(),
     error: String?,
-    onSend: (String) -> Unit,
+    onSend: (String, String?) -> Unit,
     onSendBuyRequest: (Long, MeetupZone) -> Unit = { _, _ -> },
     onAcceptBuyRequest: (String) -> Unit = {},
     onRejectBuyRequest: (String) -> Unit = {},
@@ -249,8 +253,40 @@ fun ChatThreadScreen(
     val now = remember { Clock.System.now().toEpochMilliseconds() }
     val listState = rememberLazyListState()
     var draft by remember(conversation?.id) { mutableStateOf("") }
+    var photoCaption by remember(conversation?.id) { mutableStateOf("") }
+    var cameraNote by remember(conversation?.id) { mutableStateOf<String?>(null) }
     var composingOffer by remember(conversation?.id) { mutableStateOf(false) }
     var attachMenu by remember(conversation?.id) { mutableStateOf(false) }
+    val photos =
+        rememberPhotoUploader(PhotoFolder.CHAT) { url ->
+            onSend(photoCaption, url)
+            if (draft.trim() == photoCaption) draft = ""
+        }
+    val pickPhotos =
+        rememberPhotoPicker(maxItems = 1) { picked ->
+            if (photos.uploading) return@rememberPhotoPicker
+            val photo = picked.firstOrNull() ?: return@rememberPhotoPicker
+            photoCaption = draft.trim()
+            cameraNote = null
+            attachMenu = false
+            photos.pending.filter { it.error != null }.forEach { photos.dismiss(it.id) }
+            photos.add(photo)
+        }
+    val openCamera =
+        rememberCameraCapture(
+            onCaptured = { photo ->
+                if (photos.uploading) return@rememberCameraCapture
+                photoCaption = draft.trim()
+                cameraNote = null
+                attachMenu = false
+                photos.pending.filter { it.error != null }.forEach { photos.dismiss(it.id) }
+                photos.add(photo)
+            },
+            onUnavailable = { message ->
+                attachMenu = false
+                cameraNote = message
+            },
+        )
     var showItem by remember { mutableStateOf(false) }
     val listing = conversation?.listingId?.let { id -> listings.firstOrNull { it.id == id } }
     val soldListing = listing?.takeIf { shouldShowSoldListingNotice(it) }
@@ -411,9 +447,17 @@ fun ChatThreadScreen(
                     }
                 }
             }
-            if (error != null) {
+            val photoProblem = photos.pending.firstOrNull { it.error != null }?.error
+            val notice = photoProblem ?: cameraNote ?: error
+            if (photos.uploading) {
                 Text(
-                    error,
+                    "Sending photo…",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else if (notice != null) {
+                Text(
+                    notice,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -433,8 +477,8 @@ fun ChatThreadScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    AttachChoice(CameraIcon, "Camera", onClick = { attachMenu = false })
-                    AttachChoice(PhotosIcon, "Photos", onClick = { attachMenu = false })
+                    AttachChoice(CameraIcon, "Camera", onClick = { openCamera() })
+                    AttachChoice(PhotosIcon, "Photos", onClick = { pickPhotos() })
                     AttachChoice(Icons.Filled.ShoppingCart, "Buy Request", onClick = {
                         attachMenu = false
                         composingOffer = true
@@ -488,7 +532,12 @@ fun ChatThreadScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions =
                             KeyboardActions(
-                                onSend = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
+                                onSend = {
+                                    submit(draft, conversation, viewerId, onSend) {
+                                        draft = ""
+                                        cameraNote = null
+                                    }
+                                },
                             ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         decorationBox = { inner ->
@@ -506,7 +555,12 @@ fun ChatThreadScreen(
                     )
                 }
                 Surface(
-                    onClick = { submit(draft, conversation, viewerId, onSend) { draft = "" } },
+                    onClick = {
+                        submit(draft, conversation, viewerId, onSend) {
+                            draft = ""
+                            cameraNote = null
+                        }
+                    },
                     modifier = Modifier.size(48.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
@@ -903,11 +957,27 @@ private fun MessageBubble(
             contentColor = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
             shape = MaterialTheme.shapes.medium,
         ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!mine) {
                     Text(senderName, style = MaterialTheme.typography.labelMedium)
                 }
-                Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                val photo = message.imageUrl?.takeIf { it.isNotBlank() }
+                if (photo != null) {
+                    KamelImage(
+                        resource = { asyncPainterResource(data = photo) },
+                        contentDescription = "Photo",
+                        modifier =
+                            Modifier
+                                .size(width = 220.dp, height = 160.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop,
+                        onLoading = { CircularProgressIndicator(Modifier.size(20.dp)) },
+                        onFailure = { ChatPhotoPlaceholder() },
+                    )
+                }
+                if (message.body.isNotBlank()) {
+                    Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                }
                 Text(timeLabel, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -1005,7 +1075,7 @@ private fun submit(
     draft: String,
     conversation: Conversation?,
     viewerId: String,
-    onSend: (String) -> Unit,
+    onSend: (String, String?) -> Unit,
     clearDraft: () -> Unit,
 ) {
     if (conversation == null) return
@@ -1018,6 +1088,6 @@ private fun submit(
             createdAt = 0L,
         )
     if (validateMessage(candidate) != null) return
-    onSend(draft)
+    onSend(draft, null)
     clearDraft()
 }

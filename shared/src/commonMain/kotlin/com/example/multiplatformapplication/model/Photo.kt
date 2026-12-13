@@ -11,6 +11,7 @@ enum class PhotoFolder(
 ) {
     LISTINGS("listings"),
     PROFILES("profiles"),
+    CHAT("chat"),
 }
 
 /** Server reply to an upload: the public link to save in a listing or profile. */

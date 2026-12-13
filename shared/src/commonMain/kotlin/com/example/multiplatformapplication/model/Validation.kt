@@ -85,7 +85,59 @@ fun validateConversation(conversation: Conversation): List<String> {
     return errors
 }
 
-fun validateMessage(message: Message): String? = if (message.body.isBlank()) "Message text is required." else null
+private val CHAT_PHOTO_NAME =
+    Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.jpg""")
+
+/** True when [url] looks like a chat upload, whatever host stored it. A pasted listing or web link does not. */
+fun looksLikeChatUpload(url: String): Boolean {
+    val file = chatUploadFile(url) ?: return false
+    return CHAT_PHOTO_NAME.matches(file)
+}
+
+/**
+ * True when [url] is a chat photo [publicPrefix] would have returned for [senderId].
+ * [publicPrefix] is the store's photo base, such as `https://photos.test/`.
+ */
+fun isOwnChatUpload(
+    publicPrefix: String,
+    senderId: String,
+    url: String,
+): Boolean {
+    if (senderId.isBlank() || '/' in senderId || '\\' in senderId) return false
+    val folder = publicPrefix.trimEnd('/') + "/chat/$senderId/"
+    if (!url.startsWith(folder)) return false
+    return CHAT_PHOTO_NAME.matches(url.removePrefix(folder))
+}
+
+private fun chatUploadFile(url: String): String? {
+    if (url.any { it.isWhitespace() } || '?' in url || '#' in url) return null
+    if (!url.startsWith("https://") && !url.startsWith("http://")) return null
+    val marker = "/chat/"
+    val at = url.indexOf(marker)
+    if (at < 0) return null
+    val rest = url.substring(at + marker.length)
+    val slash = rest.indexOf('/')
+    if (slash <= 0 || slash != rest.lastIndexOf('/')) return null
+    val file = rest.substring(slash + 1)
+    return file.takeIf { it.isNotEmpty() }
+}
+
+/** Inbox line for a message. A photo with no caption reads as Photo. */
+fun messagePreview(
+    body: String,
+    imageUrl: String?,
+): String {
+    val text = body.trim()
+    if (text.isNotEmpty()) return text
+    return if (imageUrl != null && looksLikeChatUpload(imageUrl)) "Photo" else ""
+}
+
+fun validateMessage(message: Message): String? {
+    val image = message.imageUrl?.takeIf { it.isNotBlank() }
+    if (image != null && !looksLikeChatUpload(image)) return "Send a photo from your camera or gallery."
+    if (message.body.isBlank() && image == null) return "Message text is required."
+    return null
+}
 
 fun validateBuyRequest(buyRequest: BuyRequest): String? =
     when {

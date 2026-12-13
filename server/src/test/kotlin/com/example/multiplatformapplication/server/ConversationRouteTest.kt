@@ -155,6 +155,52 @@ class ConversationRouteTest {
         }
 
     @Test
+    fun aChatUploadIsStoredAndAPastedLinkIsRejected() =
+        conversationTest {
+            val ada = signIn("ada")
+            val bob = signIn("bob")
+            val listingId = createListing(ada)
+            val opened = send(HttpCall.Post, "/conversations", bob.token, """{"listingId":"$listingId"}""")
+            val conversation = Json.decodeFromString<Conversation>(opened.bodyAsText())
+            val upload = "https://photos.test/chat/${bob.user.id}/11111111-1111-1111-1111-111111111111.jpg"
+            val saved =
+                send(
+                    HttpCall.Post,
+                    "/conversations/${conversation.id}/messages",
+                    bob.token,
+                    """{"body":"","imageUrl":"$upload"}""",
+                )
+            assertEquals(HttpStatusCode.Created, saved.status)
+            val message = Json.decodeFromString<Message>(saved.bodyAsText())
+            assertEquals("", message.body)
+            assertEquals(upload, message.imageUrl)
+            assertEquals("Photo", apiFor(bob.token).conversation(conversation.id).lastMessageBody)
+
+            val pasted =
+                send(
+                    HttpCall.Post,
+                    "/conversations/${conversation.id}/messages",
+                    bob.token,
+                    """{"body":"","imageUrl":"https://example.com/a.png"}""",
+                )
+            assertEquals(HttpStatusCode.BadRequest, pasted.status)
+            assertEquals(
+                "Send a photo from your camera or gallery.",
+                Json.decodeFromString<ApiError>(pasted.bodyAsText()).error,
+            )
+            val someoneElse = "https://photos.test/chat/${ada.user.id}/11111111-1111-1111-1111-111111111111.jpg"
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                send(
+                    HttpCall.Post,
+                    "/conversations/${conversation.id}/messages",
+                    bob.token,
+                    """{"body":"","imageUrl":"$someoneElse"}""",
+                ).status,
+            )
+        }
+
+    @Test
     fun inactiveItemsCannotStartAConversation() =
         conversationTest { store ->
             val ada = signIn("ada")

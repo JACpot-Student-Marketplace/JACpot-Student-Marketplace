@@ -15,6 +15,7 @@ import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.buyRequestPreview
+import com.example.multiplatformapplication.model.messagePreview
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
@@ -256,6 +257,8 @@ class SupabaseGateway(
         if (!response.status.isSuccess()) error("Could not save photo (${response.status.value})")
         return "$storage/object/public/$PHOTO_BUCKET/$path"
     }
+
+    override fun photoBaseUrl(): String = "$storage/object/public/$PHOTO_BUCKET/"
 
     override suspend fun updateListing(
         id: String,
@@ -550,6 +553,7 @@ class SupabaseGateway(
         senderId: String,
         body: String,
         createdAt: Long,
+        imageUrl: String?,
     ): Message? {
         if (conversation(conversationId) == null) return null
         val createdAtText = Instant.ofEpochMilli(createdAt).toString()
@@ -557,11 +561,11 @@ class SupabaseGateway(
             http.post("$rest/messages") {
                 header("Prefer", "return=representation")
                 contentType(ContentType.Application.Json)
-                setBody(MessageInsert(conversationId, senderId, body, createdAtText))
+                setBody(MessageInsert(conversationId, senderId, body, createdAtText, imageUrl))
             }
         if (!response.status.isSuccess()) error("Could not send message (${response.status.value})")
         val saved = response.body<List<MessageRow>>().first().toMessage()
-        touchConversation(conversationId, createdAtText, body)
+        touchConversation(conversationId, createdAtText, messagePreview(body, imageUrl))
         return saved
     }
 
@@ -914,7 +918,7 @@ private const val CONVERSATION_COLUMNS =
     "id,listing_id,request_id,buyer_id,seller_id,created_at,last_message_at,last_message_body,buyer_last_read_at,seller_last_read_at"
 
 private const val MESSAGE_COLUMNS =
-    "id,conversation_id,sender_id,body,created_at"
+    "id,conversation_id,sender_id,body,created_at,image_url"
 
 @Serializable
 private data class ConversationInsert(
@@ -960,6 +964,7 @@ private data class MessageInsert(
     @SerialName("sender_id") val senderId: String,
     val body: String,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("image_url") val imageUrl: String? = null,
 )
 
 private const val BUY_REQUEST_COLUMNS =
@@ -1006,6 +1011,7 @@ private data class MessageRow(
     @SerialName("sender_id") val senderId: String,
     val body: String,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("image_url") val imageUrl: String? = null,
 ) {
     fun toMessage(): Message =
         Message(
@@ -1014,5 +1020,6 @@ private data class MessageRow(
             senderId = senderId,
             body = body,
             createdAt = Instant.parse(createdAt).toEpochMilli(),
+            imageUrl = imageUrl,
         )
 }

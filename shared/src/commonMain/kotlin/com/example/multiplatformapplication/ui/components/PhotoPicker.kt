@@ -45,3 +45,10 @@ fun rememberPhotoUploader(
         PhotoUploader(scope, upload = { bytes, name -> api.uploadPhoto(bytes, name, folder) }, onUploaded = { latest(it) })
     }
 }
+
+/** Opens the device camera. [onUnavailable] runs when this device cannot, including desktop. */
+@Composable
+expect fun rememberCameraCapture(
+    onCaptured: (PickedPhoto) -> Unit,
+    onUnavailable: (String) -> Unit,
+): () -> Unit

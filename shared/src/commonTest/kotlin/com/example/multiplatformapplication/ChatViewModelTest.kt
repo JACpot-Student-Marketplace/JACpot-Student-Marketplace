@@ -105,7 +105,14 @@ class ChatViewModelTest {
             viewModel.send("c", "  ")
             advanceUntilIdle()
             assertEquals(1, viewModel.messages["c"]?.size)
-            assertTrue(api.sentBodies == listOf("Hello"))
+            val photo = "https://photos.test/chat/me/11111111-1111-1111-1111-111111111111.jpg"
+            viewModel.send("c", "", photo)
+            advanceUntilIdle()
+            assertEquals(photo, viewModel.messages["c"]?.last()?.imageUrl)
+            viewModel.send("c", "", "https://example.com/a.png")
+            advanceUntilIdle()
+            assertEquals(2, viewModel.messages["c"]?.size)
+            assertTrue(api.sentBodies == listOf("Hello", ""))
             viewModel.close("c")
         }
 
@@ -586,6 +593,13 @@ private class FakeConversationApi : ConversationApi {
         message: NewMessage,
     ): Message {
         sentBodies += message.body
-        return Message("saved-${sentBodies.size}", conversationId, "me", message.body, sentBodies.size.toLong())
+        return Message(
+            "saved-${sentBodies.size}",
+            conversationId,
+            "me",
+            message.body,
+            sentBodies.size.toLong(),
+            imageUrl = message.imageUrl,
+        )
     }
 }

@@ -286,6 +286,7 @@ class ChatViewModel(
     fun send(
         conversationId: String,
         body: String,
+        imageUrl: String? = null,
     ) = call {
         val candidate =
             Message(
@@ -294,9 +295,10 @@ class ChatViewModel(
                 senderId = "",
                 body = body,
                 createdAt = 0L,
+                imageUrl = imageUrl,
             )
         if (validateMessage(candidate) != null) return@call
-        val saved = api.sendMessage(conversationId, NewMessage(body))
+        val saved = api.sendMessage(conversationId, NewMessage(body, imageUrl))
         messages = messages + (conversationId to mergeMessage(messages[conversationId].orEmpty(), saved))
         noteOwnActivity(conversationId, saved.createdAt)
     }

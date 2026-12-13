@@ -8,6 +8,7 @@ import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.buyRequestActivityAt
 import com.example.multiplatformapplication.model.buyRequestPreview
+import com.example.multiplatformapplication.model.messagePreview
 
 private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
@@ -142,7 +143,7 @@ fun chatPreview(
             latestMessage == null && latestOffer == null -> null
             latestOffer != null && (messageAt == null || offerAt!! >= messageAt) ->
                 ChatPreview(buyRequestPreview(latestOffer), offerAt!!)
-            else -> ChatPreview(latestMessage!!.body, messageAt!!)
+            else -> ChatPreview(messagePreview(latestMessage!!.body, latestMessage.imageUrl), messageAt!!)
         }
     val summaryBody = conversation.lastMessageBody?.takeIf { it.isNotBlank() }
     if (loaded == null) return ChatPreview(conversation.lastMessageBody, conversation.lastMessageAt)

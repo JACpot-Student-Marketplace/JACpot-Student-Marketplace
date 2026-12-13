@@ -226,7 +226,7 @@ fun Router() {
                                         chat.peerReadAt ?: Long.MIN_VALUE,
                                         openConversation?.let { peerStoredRead(it, viewerId) } ?: Long.MIN_VALUE,
                                     ).takeIf { it != Long.MIN_VALUE },
-                                onSend = { body -> chat.send(key.conversationId, body) },
+                                onSend = { body, imageUrl -> chat.send(key.conversationId, body, imageUrl) },
                                 onSendBuyRequest = { cents, zone -> chat.sendBuyRequest(key.conversationId, cents, zone) },
                                 onAcceptBuyRequest = { offerId -> chat.acceptBuyRequest(key.conversationId, offerId) },
                                 onRejectBuyRequest = { offerId -> chat.rejectBuyRequest(key.conversationId, offerId) },

@@ -13,6 +13,7 @@ import com.example.multiplatformapplication.model.Request
 import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.buyRequestPreview
+import com.example.multiplatformapplication.model.messagePreview
 import java.util.UUID
 
 class InMemoryStudentStore : StudentStore {
@@ -31,6 +32,8 @@ class InMemoryStudentStore : StudentStore {
             savedPhotos[path] = jpeg
             "https://photos.test/$path"
         }
+
+    override fun photoBaseUrl(): String = "https://photos.test/"
 
     override suspend fun users(): List<User> = synchronized(lock) { students.map { it.user } }
 
@@ -246,6 +249,7 @@ class InMemoryStudentStore : StudentStore {
         senderId: String,
         body: String,
         createdAt: Long,
+        imageUrl: String?,
     ): Message? =
         synchronized(lock) {
             val index = conversationRows.indexOfFirst { it.id == conversationId }
@@ -257,12 +261,13 @@ class InMemoryStudentStore : StudentStore {
                     senderId = senderId,
                     body = body,
                     createdAt = createdAt,
+                    imageUrl = imageUrl,
                 )
             messageRows += message
             conversationRows[index] =
                 conversationRows[index].copy(
                     lastMessageAt = createdAt,
-                    lastMessageBody = body,
+                    lastMessageBody = messagePreview(body, imageUrl),
                 )
             message
         }

@@ -86,6 +86,7 @@ interface StudentStore {
         senderId: String,
         body: String,
         createdAt: Long,
+        imageUrl: String? = null,
     ): Message?
 
     suspend fun buyRequests(conversationId: String): List<BuyRequest>
@@ -179,4 +180,7 @@ interface StudentStore {
         path: String,
         jpeg: ByteArray,
     ): String
+
+    /** Public URL prefix for [savePhoto], with a trailing slash. Chat files sit under `chat/{userId}/`. */
+    fun photoBaseUrl(): String
 }

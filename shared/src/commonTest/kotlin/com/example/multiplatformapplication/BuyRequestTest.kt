@@ -129,6 +129,22 @@ class BuyRequestTest {
         assertEquals("New text", preview.text)
         assertEquals(30L, preview.at)
     }
+
+    @Test
+    fun aPhotoWithoutTextPreviewsAsPhoto() {
+        val thread = conversation("c")
+        val photo =
+            Message(
+                "m",
+                "c",
+                "s",
+                "",
+                createdAt = 10,
+                imageUrl = "https://photos.test/chat/s/11111111-1111-1111-1111-111111111111.jpg",
+            )
+        assertEquals("Photo", chatPreview(thread, listOf(photo), emptyList()).text)
+        assertEquals("Look", chatPreview(thread, listOf(photo.copy(body = "Look")), emptyList()).text)
+    }
 }
 
 private fun offer(
