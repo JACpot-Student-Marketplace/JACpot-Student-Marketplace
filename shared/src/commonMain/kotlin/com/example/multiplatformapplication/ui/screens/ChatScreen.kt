@@ -433,8 +433,6 @@ fun ChatThreadScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    AttachChoice(CameraIcon, "Camera", onClick = { attachMenu = false })
-                    AttachChoice(PhotosIcon, "Photos", onClick = { attachMenu = false })
                     AttachChoice(Icons.Filled.ShoppingCart, "Buy Request", onClick = {
                         attachMenu = false
                         composingOffer = true
@@ -812,50 +810,6 @@ private val SendArrow: ImageVector =
                 lineTo(15.5f, 21f)
                 lineTo(15.5f, 11f)
                 lineTo(19f, 11f)
-                close()
-            }
-        }.build()
-
-private val CameraIcon: ImageVector =
-    ImageVector
-        .Builder(
-            name = "Camera",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(9f, 6f)
-                lineTo(7.5f, 8.5f)
-                lineTo(3f, 8.5f)
-                lineTo(3f, 19f)
-                lineTo(21f, 19f)
-                lineTo(21f, 8.5f)
-                lineTo(16.5f, 8.5f)
-                lineTo(15f, 6f)
-                close()
-            }
-        }.build()
-
-private val PhotosIcon: ImageVector =
-    ImageVector
-        .Builder(
-            name = "Photos",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(8f, 3f)
-                lineTo(21f, 3f)
-                lineTo(21f, 15f)
-                lineTo(16f, 15f)
-                lineTo(16f, 21f)
-                lineTo(3f, 21f)
-                lineTo(3f, 8f)
-                lineTo(8f, 8f)
                 close()
             }
         }.build()
