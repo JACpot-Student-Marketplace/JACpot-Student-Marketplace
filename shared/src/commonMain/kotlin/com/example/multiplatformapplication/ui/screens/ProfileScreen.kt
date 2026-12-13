@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.ChangePasswordRequest
+import com.example.multiplatformapplication.model.MAX_PHOTO_BYTES
+import com.example.multiplatformapplication.model.PhotoFolder
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.validatePhotoUrl
 import com.example.multiplatformapplication.navigation.LocalAuth
@@ -44,6 +46,7 @@ import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.ChangePasswordDialog
 import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.JACpotTextField
+import com.example.multiplatformapplication.ui.components.rememberPhotoPicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,18 +208,18 @@ private fun EditPhotoDialog(
     onDismiss: () -> Unit,
     onSave: suspend (url: String) -> Unit,
 ) {
+    val auth = LocalAuth.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf(user.profilePhotoUrl.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun submit() {
-        error = validatePhotoUrl(url.trim())
-        if (error != null || busy) return
+    // One save at a time; any failure shows under the link field and keeps the dialog open.
+    fun launchSave(work: suspend () -> Unit) {
         busy = true
         scope.launch {
             try {
-                onSave(url.trim())
+                work()
                 onDismiss()
             } catch (e: ApiException) {
                 error = e.message
@@ -230,23 +233,58 @@ private fun EditPhotoDialog(
         }
     }
 
+    fun submit() {
+        error = validatePhotoUrl(url.trim())
+        if (error != null || busy) return
+        launchSave { onSave(url.trim()) }
+    }
+
+    // Uploading saves right away, so the new photo replaces the old one without a second Save press.
+    // shortcut: the previous profile photo stays in Supabase Storage until a cleanup job exists.
+    val pickPhoto =
+        rememberPhotoPicker(maxItems = 1) { picked ->
+            val photo = picked.firstOrNull()
+            if (photo != null && !busy) {
+                error = null
+                launchSave {
+                    val bytes = photo.read()
+                    if (bytes.size > MAX_PHOTO_BYTES) throw ApiException("Photos must be 10 MB or smaller.")
+                    onSave(auth.api.uploadPhoto(bytes, photo.name, PhotoFolder.PROFILES))
+                }
+            }
+        }
+
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Change photo") },
         text = {
-            JACpotTextField(
-                value = url,
-                onValueChange = {
-                    url = it
-                    error = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = "Image link (leave empty to remove)",
-                errorText = error,
-                singleLine = true,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                JACpotButton(
+                    if (busy) "Saving..." else "Upload from device",
+                    onClick = pickPhoto,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ButtonStyle.Outlined,
+                    enabled = !busy,
+                )
+                Text(
+                    "Or paste an image link.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                JACpotTextField(
+                    value = url,
+                    onValueChange = {
+                        url = it
+                        error = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "Image link (leave empty to remove)",
+                    errorText = error,
+                    singleLine = true,
+                )
+            }
         },
-        confirmButton = { JACpotButton("Save", onClick = ::submit) },
-        dismissButton = { JACpotButton("Cancel", onClick = onDismiss, style = ButtonStyle.Text) },
+        confirmButton = { JACpotButton("Save", onClick = ::submit, enabled = !busy) },
+        dismissButton = { JACpotButton("Cancel", onClick = onDismiss, style = ButtonStyle.Text, enabled = !busy) },
     )
 }

@@ -65,6 +65,7 @@ internal fun validateListingForm(
         condition = "Pick a condition.".takeIf { ItemCondition.entries.none { it.label == conditionLabel } },
         photos =
             when {
+                photos.size + uploadedCount == 0 -> "Add at least one photo, or paste a photo link."
                 photos.size + uploadedCount > MAX_PHOTOS -> "Add at most $MAX_PHOTOS photos."
                 photos.any { !photoUrlFormat.matches(it) } -> "Each photo must be an http:// or https:// link."
                 else -> null

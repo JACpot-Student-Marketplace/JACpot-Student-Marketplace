@@ -26,7 +26,7 @@ fun ListingCard(
     modifier: Modifier = Modifier,
     photoAspectRatio: Float = 1f,
 ) {
-    val now = Clock.System.now().toEpochMilliseconds() // get the current time
+    val now = Clock.System.now().toEpochMilliseconds()
 
     Card(onClick = onClick, modifier = modifier) {
         Box {
@@ -40,7 +40,7 @@ fun ListingCard(
                 Modifier.align(Alignment.TopStart).padding(12.dp),
             )
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 listing.title,
                 style = MaterialTheme.typography.titleMedium,
