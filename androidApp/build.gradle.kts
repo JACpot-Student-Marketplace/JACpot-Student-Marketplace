@@ -36,8 +36,8 @@ android {
             libs.versions.android.targetSdk
                 .get()
                 .toInt()
-        versionCode = 2
-        versionName = "0.1.0-alpha1"
+        versionCode = 3
+        versionName = "1.0.0-alpha2"
     }
     packaging {
         resources {
