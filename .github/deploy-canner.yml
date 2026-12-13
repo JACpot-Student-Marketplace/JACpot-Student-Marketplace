@@ -1,0 +1,41 @@
+name: Build and Deploy Compose Web to Canner
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Kotlin/Wasm production bundle
+        run: ./gradlew :webApp:wasmJsBrowserDistribution --no-daemon
+
+      - name: Copy Canner project config into dist folder
+        run: cp canner.json webApp/build/dist/wasmJs/productionExecutable/
+
+      - name: Set up Node.js for Canner CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Deploy static bundle to Canner
+        working-directory: webApp/build/dist/wasmJs/productionExecutable
+        env:
+          CANNER_TOKEN: ${{ secrets.CANNER_TOKEN }}
+        run: npx @canner-ca/cli@latest deploy --follow
