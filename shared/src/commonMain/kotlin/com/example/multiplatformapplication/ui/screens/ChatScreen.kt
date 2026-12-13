@@ -91,6 +91,7 @@ import com.example.multiplatformapplication.data.studentName
 import com.example.multiplatformapplication.model.BuyRequest
 import com.example.multiplatformapplication.model.Conversation
 import com.example.multiplatformapplication.model.Listing
+import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.MeetupZone
 import com.example.multiplatformapplication.model.Message
 import com.example.multiplatformapplication.model.OfferStatus
@@ -103,8 +104,10 @@ import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.Avatar
+import com.example.multiplatformapplication.ui.components.ButtonStyle
 import com.example.multiplatformapplication.ui.components.BuyRequestCard
 import com.example.multiplatformapplication.ui.components.BuyRequestComposer
+import com.example.multiplatformapplication.ui.components.JACpotButton
 import com.example.multiplatformapplication.ui.components.ListingDetailsDialog
 import com.example.multiplatformapplication.ui.components.RequestDetailsDialog
 import io.kamel.image.KamelImage
@@ -236,6 +239,7 @@ fun ChatThreadScreen(
     onAcceptBuyRequest: (String) -> Unit = {},
     onRejectBuyRequest: (String) -> Unit = {},
     onBack: () -> Unit,
+    onViewMoreItems: () -> Unit = {},
     peerReadAt: Long? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -249,6 +253,7 @@ fun ChatThreadScreen(
     var attachMenu by remember(conversation?.id) { mutableStateOf(false) }
     var showItem by remember { mutableStateOf(false) }
     val listing = conversation?.listingId?.let { id -> listings.firstOrNull { it.id == id } }
+    val soldListing = listing?.takeIf { shouldShowSoldListingNotice(it) }
     val requestItem = conversation?.requestId?.let { id -> requests.firstOrNull { it.id == id } }
     val linked = listing != null || requestItem != null
     val isBuyer = conversation?.buyerId == viewerId
@@ -344,6 +349,10 @@ fun ChatThreadScreen(
                 }
             }
             HorizontalDivider()
+            if (soldListing != null) {
+                SoldListingNotice(soldListing, onViewMoreItems)
+                HorizontalDivider()
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
@@ -907,6 +916,71 @@ private fun MessageBubble(
         }
     }
 }
+
+@Composable
+private fun SoldListingNotice(
+    listing: Listing,
+    onViewMoreItems: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 480.dp) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SoldListingNoticeSummary(listing)
+                    JACpotButton(
+                        text = "View more items",
+                        onClick = onViewMoreItems,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ButtonStyle.Outlined,
+                    )
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SoldListingNoticeSummary(listing, Modifier.weight(1f))
+                    JACpotButton(
+                        text = "View more items",
+                        onClick = onViewMoreItems,
+                        style = ButtonStyle.Outlined,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoldListingNoticeSummary(
+    listing: Listing,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatListingThumb(listing.photoUrls.firstOrNull(), listing.title)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Marketplace listing", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "No longer available",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+internal fun shouldShowSoldListingNotice(listing: Listing?): Boolean = listing?.status == ListingStatus.SOLD
 
 private sealed interface ThreadEntry {
     val key: String

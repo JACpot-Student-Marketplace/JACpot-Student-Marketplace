@@ -7,9 +7,12 @@ import com.example.multiplatformapplication.data.mockConversations
 import com.example.multiplatformapplication.data.mockListings
 import com.example.multiplatformapplication.data.mockRequests
 import com.example.multiplatformapplication.data.mockUsers
+import com.example.multiplatformapplication.model.ListingStatus
 import com.example.multiplatformapplication.model.validateConversation
+import com.example.multiplatformapplication.ui.screens.shouldShowSoldListingNotice
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ChatHeaderTest {
@@ -42,6 +45,13 @@ class ChatHeaderTest {
             otherStudent = "Talib A.",
             firstMessage = "Is the lab coat still available?",
         )
+    }
+
+    @Test
+    fun soldNoticeOnlyShowsForASoldListing() {
+        assertTrue(shouldShowSoldListingNotice(listings.first { it.status == ListingStatus.SOLD }))
+        assertFalse(shouldShowSoldListingNotice(listings.first { it.status == ListingStatus.ACTIVE }))
+        assertFalse(shouldShowSoldListingNotice(null))
     }
 
     private fun assertThread(
