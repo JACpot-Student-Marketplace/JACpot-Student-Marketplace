@@ -55,7 +55,7 @@ internal fun ListingPhotosSection(
         onDismissFailed = uploader::dismiss,
     )
     Text(
-        "Up to $MAX_PHOTOS photos. Tap one to make it the cover.",
+        "At least 1 photo, up to $MAX_PHOTOS. Tap one to make it the cover.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

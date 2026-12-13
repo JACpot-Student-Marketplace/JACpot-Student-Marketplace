@@ -73,11 +73,11 @@ fun MarketplaceScreen(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         LazyVerticalGrid(
-            columns = if (wide) GridCells.Adaptive(240.dp) else GridCells.Fixed(1),
+            columns = if (wide) GridCells.Adaptive(240.dp) else GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(if (wide) 24.dp else 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 MarketplaceHeader(onSell = { navigator.navigate(CreateScreenKey) })
@@ -142,7 +142,6 @@ fun MarketplaceScreen(modifier: Modifier = Modifier) {
                 ListingCard(
                     listing = listing,
                     onClick = { openListingId = listing.id },
-                    photoAspectRatio = if (wide) 1f else 4f / 3f,
                 )
             }
         }
