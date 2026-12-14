@@ -10,6 +10,7 @@ enum class LaunchTarget(
     VERIFY("login", HomeScreenKey), // Jaden: JAC Textbook & Course Estimator
     LISTINGS("listings", MarketplaceScreenKey), // Chris
     REQUESTS("requests", RequestsScreenKey), // Luca
+    NEW_REQUEST("requests/new", CreateRequestScreenKey), // Luca: App Dev 2 materials page
 }
 
 /** A link from a launcher, e.g. jacpot://marketplace/listings?course=420-5A6-AB&sendResult=true */

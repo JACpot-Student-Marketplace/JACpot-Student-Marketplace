@@ -23,6 +23,12 @@ class LaunchLinkTest {
     }
 
     @Test
+    fun newRequestLinkIsNotTheRequestsFeed() {
+        assertEquals(LaunchTarget.NEW_REQUEST, parseLaunchLink("jacpot://marketplace/requests/new?sendResult=true")?.target)
+        assertEquals(LaunchTarget.REQUESTS, parseLaunchLink("jacpot://marketplace/requests")?.target)
+    }
+
+    @Test
     fun ignoresLinksThatAreNotOurs() {
         assertNull(parseLaunchLink("https://example.com/listings"))
         assertNull(parseLaunchLink("jacpot://marketplace/settings"))

@@ -248,7 +248,17 @@ fun Router() {
                             // Matching reads the full listing list; refresh it while the student types their message.
                             LaunchedEffect(Unit) { listings.refresh() }
                             CreateRequestScreen(
-                                onSubmit = { requests.create(it) { navigator.pop() } },
+                                onSubmit = {
+                                    requests.create(it) {
+                                        // Opened from the launcher: report back instead of returning to the feed.
+                                        val link = LaunchLinks.active
+                                        if (link?.target == LaunchTarget.NEW_REQUEST && link.wantsResult) {
+                                            LaunchLinks.send(REQUEST_POSTED)
+                                        } else {
+                                            navigator.pop()
+                                        }
+                                    }
+                                },
                                 error = requests.error,
                                 listings = listings.activeListings,
                                 listingsError = listings.error,
