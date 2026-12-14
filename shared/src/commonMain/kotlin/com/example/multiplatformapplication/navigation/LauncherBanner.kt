@@ -19,7 +19,7 @@ import com.example.multiplatformapplication.ui.components.JACpotButton
 /** Shown when a launcher opened JACpot and wants a result: previews the text and sends it back. */
 @Composable
 internal fun LauncherBanner() {
-    val link = LaunchLinks.active?.takeIf { it.wantsResult } ?: return
+    val link = LaunchLinks.active?.takeIf { it.wantsResult && it.target != LaunchTarget.NEW_REQUEST } ?: return
     val student = LocalAuth.current.session?.user ?: return
     val result = launchResult(link, student, LocalListings.current.activeListings, LocalRequests.current.requests)
     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {

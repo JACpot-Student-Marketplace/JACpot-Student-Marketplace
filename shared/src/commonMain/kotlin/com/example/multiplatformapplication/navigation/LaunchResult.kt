@@ -6,6 +6,9 @@ import com.example.multiplatformapplication.model.RequestStatus
 import com.example.multiplatformapplication.model.User
 import com.example.multiplatformapplication.model.formatPrice
 
+/** Sent back once a request opened from the launcher has been posted. */
+const val REQUEST_POSTED = "Successfully Requested!"
+
 /** The text sent back to the launcher: who the student is, or what JACpot has for the requested course. */
 fun launchResult(
     link: LaunchLink,
@@ -27,6 +30,7 @@ fun launchResult(
             "${matchingListings.size} listing(s)$forCourse on JACpot." +
                 cheapest?.let { " Cheapest: ${it.title} at ${formatPrice(it.priceCents)}." }.orEmpty()
         }
+        LaunchTarget.NEW_REQUEST -> REQUEST_POSTED
         LaunchTarget.REQUESTS -> {
             val newest = matchingRequests.maxByOrNull { it.createdAt }
             "${matchingRequests.size} student request(s)$forCourse on JACpot." +
