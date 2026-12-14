@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.User
+import com.example.multiplatformapplication.navigation.AboutScreenKey
 import com.example.multiplatformapplication.navigation.LocalAuth
 import com.example.multiplatformapplication.navigation.LocalNavigator
 import com.example.multiplatformapplication.navigation.LoginScreenKey
@@ -85,6 +86,13 @@ fun AccountBadge(modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("About us") },
+                    onClick = {
+                        expanded = false
+                        navigator.navigate(AboutScreenKey)
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text("Log out") },
                     enabled = !loggingOut,
