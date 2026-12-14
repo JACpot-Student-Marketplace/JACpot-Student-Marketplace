@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.multiplatformapplication.api.ApiException
 import com.example.multiplatformapplication.model.LoginRequest
+import com.example.multiplatformapplication.navigation.AboutScreenKey
 import com.example.multiplatformapplication.navigation.CreateAccountScreenKey
 import com.example.multiplatformapplication.navigation.HomeScreenKey
 import com.example.multiplatformapplication.navigation.LocalAuth
@@ -168,6 +169,12 @@ fun LoginScreen() {
             onClick = { navigator.navigate(CreateAccountScreenKey) },
             modifier = Modifier.fillMaxWidth(),
             style = ButtonStyle.Outlined,
+        )
+        JACpotButton(
+            text = "About us",
+            onClick = { navigator.navigate(AboutScreenKey) },
+            modifier = Modifier.fillMaxWidth(),
+            style = ButtonStyle.Text,
         )
         Text(
             "By continuing, you agree to the Terms and Privacy Policy.",

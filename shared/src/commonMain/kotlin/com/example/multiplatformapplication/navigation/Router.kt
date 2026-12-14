@@ -28,6 +28,7 @@ import com.example.multiplatformapplication.state.LocalChat
 import com.example.multiplatformapplication.state.LocalListings
 import com.example.multiplatformapplication.state.LocalRequests
 import com.example.multiplatformapplication.ui.components.AccountMenu
+import com.example.multiplatformapplication.ui.screens.AboutScreen
 import com.example.multiplatformapplication.ui.screens.ChatScreen
 import com.example.multiplatformapplication.ui.screens.ChatThreadScreen
 import com.example.multiplatformapplication.ui.screens.CreateAccountScreen
@@ -79,6 +80,9 @@ data class EditRequestScreenKey(
 @Serializable
 data object CreateAccountScreenKey : NavKey
 
+@Serializable
+data object AboutScreenKey : NavKey
+
 val backStackConfig =
     SavedStateConfiguration {
         serializersModule =
@@ -95,6 +99,7 @@ val backStackConfig =
                     subclass(CreateRequestScreenKey::class, CreateRequestScreenKey.serializer())
                     subclass(EditRequestScreenKey::class, EditRequestScreenKey.serializer())
                     subclass(CreateAccountScreenKey::class, CreateAccountScreenKey.serializer())
+                    subclass(AboutScreenKey::class, AboutScreenKey.serializer())
                 }
             }
     }
@@ -265,6 +270,9 @@ fun Router() {
                         }
                         entry<CreateAccountScreenKey> {
                             CreateAccountScreen()
+                        }
+                        entry<AboutScreenKey> {
+                            AboutScreen()
                         }
                         entry<ProfileScreenKey> {
                             Shell(ProfileScreenKey, navigator) {
