@@ -47,13 +47,12 @@ Claude ran the lint check, the shared JVM unit tests (12 new tests in `RequestAs
 
 ## Code impact
 
-Approx. ___% of assignment code (the "ai level up" commit added about 628 lines: `RequestAssist.kt`, `RequestAssistTest.kt`, `CreateRequestScreen.kt`, `Router.kt`)
+Approx. 20% of assignment code (the "ai level up" commit added about 628 lines: `RequestAssist.kt`, `RequestAssistTest.kt`, `CreateRequestScreen.kt`, `Router.kt`)
 
 ## Time
 
-Approx. ___ minutes
+Approx. 120 minutes
 
-Start time: ____________ ; End time: ____________
 
 ## Result / reflection
 
