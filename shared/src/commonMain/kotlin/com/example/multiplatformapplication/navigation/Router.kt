@@ -129,8 +129,10 @@ fun Router() {
     }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
+        LaunchLinkEffect(navigator)
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             if (auth.session != null && backStack.lastOrNull() == CreateScreenKey) AccountMenu()
+            LauncherBanner()
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -147,7 +149,7 @@ fun Router() {
                         entry<MarketplaceScreenKey> {
                             Shell(MarketplaceScreenKey, navigator) {
                                 LaunchedEffect(Unit) { listings.refresh() }
-                                MarketplaceScreen()
+                                MarketplaceScreen(initialQuery = LaunchLinks.active?.courseCode.orEmpty())
                             }
                         }
                         entry<RequestsScreenKey> {

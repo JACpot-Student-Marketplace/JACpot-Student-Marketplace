@@ -46,7 +46,10 @@ import com.example.multiplatformapplication.ui.components.SearchBar
  * so both filters share one source of truth and both survive rotation.
  */
 @Composable
-fun MarketplaceScreen(modifier: Modifier = Modifier) {
+fun MarketplaceScreen(
+    modifier: Modifier = Modifier,
+    initialQuery: String = "",
+) {
     val navigator = LocalNavigator.current
     val listings = LocalListings.current
     var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -55,7 +58,7 @@ fun MarketplaceScreen(modifier: Modifier = Modifier) {
     val category = categoryName?.let { ListingCategory.valueOf(it) }
     val condition = conditionName?.let { ItemCondition.valueOf(it) }
     val sort = ListingSort.valueOf(sortName)
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
 
     val active = listings.activeListings
     val visible = queryListings(active, query, category, condition, sort)
