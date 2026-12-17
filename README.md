@@ -2,7 +2,7 @@
 
 ## Our Goal!
 
-Our application's goal is to be a dedicated, user-friendly pnline marketplace designed specifically for John Abbott College. Its purpose is to create a welcoming space where students can easily connect to buy, sell, and request academic materials and everyday essentials from their peers.
+Our application's goal is to be a dedicated, user-friendly online marketplace designed specifically for John Abbott College. Its purpose is to create a welcoming space where students can easily connect to buy, sell, and request academic materials and everyday essentials from their peers.
 
 ## Quick-start
 
