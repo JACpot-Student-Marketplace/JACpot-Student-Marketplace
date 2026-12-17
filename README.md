@@ -52,29 +52,43 @@ Gradle starts a local dev server and opens the app in a browser. Leave that proc
 
 ## Screenshots of application
 
-- (by Sprint 1): Screenshots from each of the main screens of your application.
+All screenshots are from the Android app. The web version uses the same screens, laid out for wider windows.
 
-
-
-### Create Item to create
-
-This screen is where users can enter the information for the item they wish to sell
-
-![The screen to create an item to sell](./attachments/CreateItemScreen.png)
-
-### Login Screen
-
-This screen is where users log in.
-![The screen where users log in](./attachments/LoginScreen.png)
-
-### Marketplace Screen
-
-This screen is where users can view and categorize student marketplace listings.
-![The screen to view marketplace listings](./attachments/MarketplaceListingScreen.png)
+<table>
+  <tr>
+    <th>Login</th>
+    <th>Marketplace</th>
+    <th>Create a listing</th>
+  </tr>
+  <tr>
+    <td><img src="./attachments/LoginScreen.png" alt="The screen where students log in" width="250"></td>
+    <td><img src="./attachments/MarketplaceListingScreen.png" alt="The marketplace screen showing listings" width="250"></td>
+    <td><img src="./attachments/CreateListingScreen.png" alt="The screen to create a listing to sell" width="250"></td>
+  </tr>
+  <tr>
+    <td>Students sign in with their JAC account.</td>
+    <td>Browse, search and filter listings from other students.</td>
+    <td>Add photos, a price and details for an item to sell.</td>
+  </tr>
+  <tr>
+    <th>Chats</th>
+    <th>Chat</th>
+    <th>Profile</th>
+  </tr>
+  <tr>
+    <td><img src="./attachments/BrowseChatScreen.png" alt="The list of the student's chats" width="250"></td>
+    <td><img src="./attachments/ChatScreen.png" alt="A chat between a buyer and a seller" width="250"></td>
+    <td><img src="./attachments/ProfileScreen.png" alt="The student's profile screen" width="250"></td>
+  </tr>
+  <tr>
+    <td>See every chat for items you're buying or selling.</td>
+    <td>Agree on a price and meetup spot with the other student.</td>
+    <td>Edit your profile and photo, and manage your listings and requests.</td>
+  </tr>
+</table>
 
 ## Team members
 
-List each person's name and email address.
-Jaden Mayoff ([MayoffJaden@gmail.com](mailto:MayoffJaden@gmail.com))
-Christopher Cardoza ([cardozachristopher1@gmail.com](mailto:cardozachristopher1@gmail.com))
-Luca Maiolo ([lucamaiolo07@gmail.com](mailto:lucamaiolo07@gmail.com))
+- Jaden Mayoff ([MayoffJaden@gmail.com](mailto:MayoffJaden@gmail.com))
+- Christopher Cardoza ([cardozachristopher1@gmail.com](mailto:cardozachristopher1@gmail.com))
+- Luca Maiolo ([lucamaiolo07@gmail.com](mailto:lucamaiolo07@gmail.com))
