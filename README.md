@@ -3,9 +3,11 @@
 ## Our Goal!
 
 Our application's goal is to be a dedicated, user-friendly online marketplace designed specifically for John Abbott College. Its purpose is to create a welcoming space where students can easily connect to buy, sell, and request academic materials and everyday essentials from their peers.
+The majority of this app is complete and functional, but as an end product we still consider it in progress. This was made as a team project throughout the course of App Dev 2 at John Abbott College.
 
 ## Quick-start
 
+To test/use our app, we are currently hosted on web at https://jacpot.canner.app! The backend may take 1-2 minutes to start up, and the app is made for John Abbott students.
 Build and run JACpot from this repository. The Gradle wrapper is included, so you do not install Gradle yourself. The first build downloads Gradle 9.5.1.
 
 ### Desktop
@@ -42,7 +44,7 @@ The APK is `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. The applic
 
 ### Web
 
-From the repo root:
+Optionally, you can use the web link https://jacpot.canner.app (may take 1-2 minutes to launch backend), or from the repo root:
 
 ```bat
 gradlew.bat :webApp:wasmJsBrowserDevelopmentRun
@@ -86,6 +88,10 @@ All screenshots are from the Android app. The web version uses the same screens,
     <td>Edit your profile and photo, and manage your listings and requests.</td>
   </tr>
 </table>
+
+### Made with
+
+Kotlin, Compose Multiplatform, Ktor, PostgresSQL and Docker.
 
 ## Team members
 
